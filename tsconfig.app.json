@@ -23,6 +23,5 @@
     "baseUrl": "src"
   },
   "include": ["src"],
-  "exclude": ["src/engine/gaitEngine.ts"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }
