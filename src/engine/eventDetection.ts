@@ -30,12 +30,16 @@ export function matchEvents(reference: readonly number[], detected: readonly num
   let r = 0;
   let d = 0;
   const offsets: number[] = [];
+  const pairs: { reference: number; detected: number }[] = [];
+  const missed: number[] = [];
+  const extra: number[] = [];
   while (r < reference.length && d < detected.length) {
     const offset = detected[d] - reference[r];
-    if (offset < -tolerance) d++;
-    else if (offset > tolerance) r++;
+    if (offset < -tolerance) extra.push(detected[d++]);
+    else if (offset > tolerance) missed.push(reference[r++]);
     else {
       offsets.push(offset);
+      pairs.push({ reference: reference[r], detected: detected[d] });
       r++;
       d++;
     }
@@ -45,7 +49,9 @@ export function matchEvents(reference: readonly number[], detected: readonly num
   const fn = reference.length - tp;
   const denominator = 2 * tp + fp + fn;
   return {
-    tp, fp, fn, offsets,
+    tp, fp, fn, offsets, pairs,
+    missed: missed.concat(reference.slice(r)),
+    extra: extra.concat(detected.slice(d)),
     f1: denominator ? 2 * tp / denominator : 0,
   };
 }

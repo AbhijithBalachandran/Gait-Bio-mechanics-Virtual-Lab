@@ -39,6 +39,7 @@ export interface GameState {
   completedSteps: Record<string, string[]>;
   predictions: Record<string, Record<string, { answer: string; correct: boolean }>>;
   simulationInputs: Record<string, GaitInput>;
+  missionBest: Record<string, number>;
   sensorPlacements: Record<string, string>;
   myGaitData: GaitData | null;
 }
@@ -47,6 +48,7 @@ export interface GameActions {
   recordStep: (expId: string, stepId: string, score: number | null, xp: number, final: boolean, badgeId?: string) => void;
   savePrediction: (expId: string, question: string, answer: string, correct: boolean) => void;
   saveSimulationInput: (expId: string, input: GaitInput) => void;
+  saveMissionBest: (missionId: string, score: number) => void;
   setSensorPlacement: (sensorId: string, location: string) => void;
   setGaitData: (data: GaitData) => void;
   resetProgress: () => void;
@@ -106,6 +108,7 @@ function getDefaultState(): GameState {
     completedSteps: {},
     predictions: {},
     simulationInputs: {},
+    missionBest: {},
     sensorPlacements: {},
     myGaitData: null,
   };
@@ -127,6 +130,7 @@ function loadState(): GameState {
       completedSteps: parsed.completedSteps ?? defaults.completedSteps,
       predictions: parsed.predictions ?? defaults.predictions,
       simulationInputs: parsed.simulationInputs ?? defaults.simulationInputs,
+      missionBest: parsed.missionBest ?? defaults.missionBest,
       sensorPlacements: parsed.sensorPlacements ?? defaults.sensorPlacements,
       myGaitData: parsed.myGaitData ?? defaults.myGaitData,
     };
@@ -168,6 +172,14 @@ export function GameStateProvider({ children }: GameStateProviderProps): React.J
   useEffect(() => {
     persistState(state);
   }, [state]);
+
+  const saveMissionBest = useCallback<GameActions['saveMissionBest']>((missionId, score) => {
+    if (!Number.isFinite(score) || score < 0 || score > 100) return;
+    setState((previous) => (previous.missionBest[missionId] ?? -1) >= score ? previous : {
+      ...previous,
+      missionBest: { ...previous.missionBest, [missionId]: score },
+    });
+  }, []);
 
   const recordStep = useCallback<GameActions['recordStep']>((expId, stepId, score, xp, final, badgeId) => {
     setState((prev) => {
@@ -233,6 +245,7 @@ export function GameStateProvider({ children }: GameStateProviderProps): React.J
     ...state,
     hasLegacyProgress,
     recordStep,
+    saveMissionBest,
     savePrediction,
     saveSimulationInput,
     setSensorPlacement,

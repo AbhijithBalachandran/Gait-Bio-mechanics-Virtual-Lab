@@ -8,6 +8,9 @@ import { applyLowPassFilter, complementaryFilter } from '../src/engine/imuSimula
 import { createGaitCsv } from '../src/engine/gaitCsv';
 import { MODULES, modulePrerequisite } from '../src/data/modules';
 import { EXPERIMENTS } from '../src/data/experiments';
+import { createMissionTrial, DEFAULT_DETECTOR, evaluateDetector, formatMissionCode, parseMissionCode } from '../src/engine/labMissions';
+import { demoStudyRows, exportDemoStudy } from '../src/engine/studyDemo';
+import { labReport } from '../src/engine/labReport';
 
 const subject = { height_cm: 170, weight_kg: 70, gender: 'male' as const, age: 25, distance_m: 10, seed: 42, noise: 0 };
 
@@ -66,9 +69,67 @@ test('one-to-one scoring penalizes both missed and duplicate detections', () => 
   const result = matchEvents([30, 70, 110], [33, 110, 112], 4);
   assert.deepEqual([result.tp, result.fp, result.fn], [2, 1, 1]);
   assert.equal(result.f1, 2 / 3);
+  assert.deepEqual(result.pairs, [{ reference: 30, detected: 33 }, { reference: 110, detected: 110 }]);
+  assert.deepEqual(result.missed, [70]);
+  assert.deepEqual(result.extra, [112]);
   assert.equal(matchEvents([20, 60], [19, 59], 2).f1, 1);
   assert.deepEqual(thresholdCrossings([0, 1, 1, 0], .5), { rising: [1], falling: [3] });
   assert.deepEqual(detectPeaks([4, 0, 4, 0, 6, 0], 3, 3), [0, 4]);
+});
+
+test('classroom codes reproduce signals and keep practice separate from transfer', () => {
+  const code = formatMissionCode('mixed', 71);
+  const parsed = parseMissionCode(' kl1-mixed-0071 ');
+  assert.deepEqual(parsed, { kind: 'mixed', seed: 71, code });
+  assert.equal(parseMissionCode('KL1-MIXED-0071/script'), null);
+  assert.equal(parseMissionCode('KL0-MIXED-0071'), null);
+  assert(parsed);
+  const first = createMissionTrial(parsed.kind, parsed.seed, 'practice', 'foot');
+  const second = createMissionTrial('mixed', 71, 'practice', 'foot');
+  const transfer = createMissionTrial('mixed', 71, 'check', 'foot');
+  assert.deepEqual(first.signal, second.signal);
+  assert.deepEqual(first.reference, second.reference);
+  assert.notDeepEqual(first.signal, transfer.signal);
+  assert.notEqual(first.gait.params.speed, transfer.gait.params.speed);
+  assert(first.reference.every((sample) => sample > 0 && first.gait.signals.leftContact[sample] && !first.gait.signals.leftContact[sample - 1]));
+});
+
+test('default detector loses points on every mission and a locked setup can transfer', () => {
+  for (const [kind, threshold] of [['impacts', 15], ['weak', 11.3], ['mixed', .23]] as const) {
+    const defaultTrial = createMissionTrial(kind, 71, 'check', 'foot');
+    const unadjusted = evaluateDetector(defaultTrial, DEFAULT_DETECTOR);
+    assert(unadjusted.f1 < .9, `${kind}: default F1 ${unadjusted.f1}`);
+    assert(unadjusted.extra.length + unadjusted.missed.length > 0);
+    const settings = { ...DEFAULT_DETECTOR, threshold, sensor: kind === 'mixed' ? 'pressure' as const : 'foot' as const };
+    for (const phase of ['practice', 'check'] as const) {
+      const trial = createMissionTrial(kind, 71, phase, settings.sensor);
+      assert(evaluateDetector(trial, settings).f1 >= .95, `${kind} ${phase}`);
+    }
+  }
+  const capstone = createMissionTrial('mixed', 703, 'check', 'pressure');
+  assert(evaluateDetector(capstone, { ...DEFAULT_DETECTOR, sensor: 'pressure', threshold: .23 }).f1 >= .75);
+});
+
+test('study demo exports only synthetic rows with missing values for interrupted or expired trials', async () => {
+  const rows = demoStudyRows('touch', 'replay');
+  assert(rows.every((row) => row.dataset === 'SYNTHETIC_DEMO' && row.input_method === 'touch' && row.condition === 'replay'));
+  assert(rows.some((row) => row.status === 'timeout'));
+  assert(rows.filter((row) => row.status !== 'answered').every((row) => row.response_ms === null && row.correct === null));
+  const csv = await exportDemoStudy('touch', 'replay').text();
+  const lines = csv.trim().split('\r\n');
+  assert.equal(lines.length, rows.length + 1);
+  assert(lines.at(-1)?.endsWith('touch,,,timeout'));
+});
+
+test('exported HTML includes a safe chart and escapes report values', async () => {
+  const html = await labReport('Test', 'Demo', [['Setting', '<script>alert(1)</script>']], [
+    'data:image/png;base64,ABC=',
+    'unexpected-file://not-embedded',
+  ]).text();
+  assert(html.includes('src="data:image/png;base64,ABC="'));
+  assert(html.includes('&lt;script&gt;'));
+  assert(!html.includes('<script>'));
+  assert(!html.includes('unexpected-file:'));
 });
 
 test('each detector exercise has an achievable passing setting on the shipped dataset', () => {

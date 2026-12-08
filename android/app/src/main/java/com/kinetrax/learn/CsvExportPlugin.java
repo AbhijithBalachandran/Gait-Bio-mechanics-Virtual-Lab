@@ -19,24 +19,26 @@ public class CsvExportPlugin extends Plugin {
     @PluginMethod
     public void save(PluginCall call) {
         String filename = call.getString("filename");
-        if (filename == null || call.getString("csv") == null) {
-            call.reject("The filename and CSV data are required.");
+        String mimeType = call.getString("mimeType", "text/csv");
+        if (filename == null || contents(call) == null ||
+                (!"text/csv".equals(mimeType) && !"text/html".equals(mimeType))) {
+            call.reject("A filename and CSV or HTML data are required.");
             return;
         }
 
         Intent picker = new Intent(Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
-            .setType("text/csv")
+            .setType(mimeType)
             .putExtra(Intent.EXTRA_TITLE, filename);
         try {
-            startActivityForResult(call, picker, "writeCsv");
+            startActivityForResult(call, picker, "writeFile");
         } catch (ActivityNotFoundException error) {
             call.reject("Android could not open a file picker.", error);
         }
     }
 
     @ActivityCallback
-    private void writeCsv(PluginCall call, ActivityResult result) {
+    private void writeFile(PluginCall call, ActivityResult result) {
         if (call == null) return;
 
         Intent data = result.getData();
@@ -48,12 +50,16 @@ public class CsvExportPlugin extends Plugin {
         execute(() -> {
             try (OutputStream file = getContext().getContentResolver().openOutputStream(data.getData(), "wt")) {
                 if (file == null) throw new IOException("The selected file could not be opened.");
-                file.write(call.getString("csv").getBytes(StandardCharsets.UTF_8));
+                file.write(contents(call).getBytes(StandardCharsets.UTF_8));
             } catch (IOException | SecurityException error) {
-                call.reject("Android could not save the CSV to the selected location.", error);
+                call.reject("Android could not save the file to the selected location.", error);
                 return;
             }
             call.resolve(new JSObject().put("saved", true));
         });
+    }
+
+    private String contents(PluginCall call) {
+        return call.getString("content", call.getString("csv"));
     }
 }

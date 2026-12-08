@@ -411,6 +411,14 @@ function Home(): React.JSX.Element {
           </div>
         )}
 
+        <div className="lab-next studio-home-link">
+          <div>
+            <h2>Missions &amp; Workbench</h2>
+            <p>Tune a detector, compare trials, or open a shared classroom challenge.</p>
+          </div>
+          <Link className="btn-secondary lab-action" to="/studio">Open Missions</Link>
+        </div>
+
         <label className="lab-search">
           Search experiments
           <input

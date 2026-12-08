@@ -12,6 +12,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import Home from './pages/Home';
 import ModulePage from './pages/ModulePage';
 import Dashboard from './pages/Dashboard';
+import Studio from './pages/Studio';
 import { useGameState } from './context/GameState';
 import { getExperimentsByModule } from './data/experiments';
 import { modulePrerequisite } from './data/modules';
@@ -33,6 +34,7 @@ function RootLayout(): React.JSX.Element {
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
       {/* ── Top Nav ── */}
       <nav
+        className="site-nav"
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -69,13 +71,14 @@ function RootLayout(): React.JSX.Element {
           </span>
         </Link>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
+        <div className="site-nav-controls">
           {navLinks.map((link) => {
             const isActive = location.pathname === link.path;
             return (
               <Link
                 key={link.path}
                 to={link.path}
+                className="site-nav-link"
                 style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -315,6 +318,7 @@ const router = createRouter([
       { path: 'module/:moduleId', element: <ModulePage /> },
       { path: 'experiment/:moduleId/:expId', element: <ExperimentPage /> },
       { path: 'dashboard', element: <Dashboard /> },
+      { path: 'studio', element: <Studio /> },
     ],
   },
 ]);

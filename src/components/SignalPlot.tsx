@@ -39,6 +39,10 @@ interface SignalPlotProps {
   xAxisTitle?: string;
   yMin?: number;
   yMax?: number;
+  cursorSample?: number;
+  onSeek?: (sample: number) => void;
+  showExport?: boolean;
+  plotLabel?: string;
   onToggleChannel?: (channelId: string) => void;
 }
 
@@ -57,6 +61,10 @@ function SignalPlot({
   xAxisTitle = 'Time (s)',
   yMin,
   yMax,
+  cursorSample,
+  onSeek,
+  showExport = true,
+  plotLabel = 'Signal plot',
   onToggleChannel,
 }: SignalPlotProps): React.JSX.Element {
   const chartRef = useRef<ChartJS<'line'> | null>(null);
@@ -83,7 +91,9 @@ function SignalPlot({
         borderColor: ch.color,
         borderWidth: 1.5,
         showLine: !ch.markersOnly,
-        pointRadius: ch.markersOnly ? 4 : 0,
+        pointRadius: ch.markersOnly ? 4 : cursorSample === undefined
+          ? 0
+          : (point: { dataIndex: number }) => point.dataIndex + startIdx === cursorSample ? 5 : 0,
         pointHoverRadius: 4,
         pointHoverBackgroundColor: ch.color,
         fill: false,
@@ -91,7 +101,7 @@ function SignalPlot({
       }));
 
     return { labels, datasets };
-  }, [channels, startIdx, endIdx, sampleRate]);
+  }, [channels, startIdx, endIdx, sampleRate, cursorSample]);
 
   const chartOptions: ChartOptions<'line'> = useMemo(
     () => ({
@@ -101,6 +111,11 @@ function SignalPlot({
       interaction: {
         mode: 'index' as const,
         intersect: false,
+      },
+      onClick: (event, _elements, chart) => {
+        if (!onSeek || event.x === null) return;
+        const index = chart.scales.x.getValueForPixel(event.x);
+        if (index !== undefined && index >= 0 && index < endIdx - startIdx) onSeek(startIdx + index);
       },
       plugins: {
         legend: { display: false },
@@ -147,7 +162,7 @@ function SignalPlot({
         },
       },
     }),
-    [xAxisTitle, yMin, yMax]
+    [xAxisTitle, yMin, yMax, onSeek, startIdx, endIdx]
   );
 
   // Export PNG
@@ -180,8 +195,9 @@ function SignalPlot({
           flexWrap: 'wrap',
         }}
       >
-        {channels.map((ch) => (
-          <button
+        {channels.map((ch) => {
+          const ChannelLabel = onToggleChannel ? 'button' : 'span';
+          return <ChannelLabel
             key={ch.id}
             onClick={() => onToggleChannel?.(ch.id)}
             style={{
@@ -192,15 +208,15 @@ function SignalPlot({
               border: `1px solid ${ch.color}${ch.visible ? '' : '40'}`,
               background: ch.visible ? ch.color + '20' : 'transparent',
               color: ch.visible ? ch.color : ch.color + '60',
-              cursor: 'pointer',
+              cursor: onToggleChannel ? 'pointer' : 'default',
               transition: 'all 0.2s',
             }}
           >
             {ch.visible ? '●' : '○'} {ch.label}
-          </button>
-        ))}
+          </ChannelLabel>;
+        })}
 
-        <button
+        {showExport && <button
           onClick={handleExport}
           className="btn-ghost"
           style={{
@@ -210,13 +226,14 @@ function SignalPlot({
           }}
         >
           📥 Export PNG
-        </button>
+        </button>}
       </div>
 
       {/* Chart */}
       <div style={{ height, position: 'relative' }}>
         <Line
           ref={chartRef}
+          aria-label={plotLabel}
           data={chartData}
           options={chartOptions}
         />

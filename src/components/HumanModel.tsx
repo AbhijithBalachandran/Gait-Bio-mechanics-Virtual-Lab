@@ -1,6 +1,5 @@
 // src/components/HumanModel.tsx
 import React, { useState, useCallback, useRef, useMemo } from 'react';
-import { Capacitor, registerPlugin } from '@capacitor/core';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Line } from 'react-chartjs-2';
 import {
@@ -13,13 +12,10 @@ import {
 } from 'chart.js';
 import { generateGaitData, getGaitParameters, type GaitInput, type GaitData } from '../engine/syntheticGait';
 import { createGaitCsv } from '../engine/gaitCsv';
+import { saveLabFile } from '../engine/labFile';
 import { useGameState } from '../context/GameState';
 
 ChartJS.register(LineElement, PointElement, LinearScale, CategoryScale, Filler);
-
-const csvExport = registerPlugin<{
-  save(options: { filename: string; csv: string }): Promise<{ saved: boolean }>;
-}>('CsvExport');
 
 /* ═══════════════════════════════════════════════════════
    Types
@@ -196,21 +192,7 @@ function HumanModel({ requiredSensors, onDataGenerated, compact = false, initial
     setIsExporting(true);
     try {
       const filename = `synthetic-gait-${data.input.pathology ?? 'normal'}.csv`;
-      const csv = createGaitCsv(data);
-      if (Capacitor.getPlatform() === 'android') {
-        const { saved } = await csvExport.save({ filename, csv: await csv.text() });
-        if (saved) setExportMessage('CSV saved.');
-        return;
-      }
-
-      const url = URL.createObjectURL(csv);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      if (await saveLabFile(filename, createGaitCsv(data), 'text/csv')) setExportMessage('CSV saved.');
     } catch (error) {
       setExportMessage(error instanceof Error ? error.message : 'The CSV could not be saved.');
     } finally {

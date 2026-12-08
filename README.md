@@ -31,6 +31,17 @@ cd android
 
 The installable debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. On Windows, run `gradlew.bat assembleDebug`. This build is intended for local testing and classroom pilots. A Play Store release requires separate release signing and an Android App Bundle.
 
+## Missions and Workbench
+
+Open **Missions** from the lab home page. Use standard keyboard navigation, mouse controls or touch. The playback slider and step buttons provide the same navigation as clicking or tapping the waveform.
+
+- **Signal Detective.** Practice on a simulated case, lock a detector setup, and score it on a different recording. Inspect missed and extra events using their replay buttons. The highest F1 for each mission is stored on this device.
+- **Compare Trials.** Vary speed, sensor noise or external support one at a time. The trials share a time window, axes and playback cursor. The support comparison applies a simple force scaling with fixed motion.
+- **Wearable Workbench.** Compare foot, shank and thigh IMUs and the combined heel and toe FSR signal. Change the detection rule, smoothing and minimum spacing. The same workbench is available in the course capstone.
+- **Classroom Challenge.** Share a code or web link to reproduce the same synthetic case. Students can save an HTML report with plots, settings and scores. The Android APK uses the system file picker.
+- **Timing Practice.** Try a visual response cue with keyboard, mouse or touch. The estimated time includes device latency and is discarded when you leave the activity.
+- **Research Demo.** Inspect and export fictional trial records with answered, interrupted and timeout examples. This version sends no research data and has no student tracking. A real study needs institution-approved consent and storage plus an independently reviewed assessment bank.
+
 ## Classroom practical on simulated gait signals
 
 **Aim.** Compare angular velocity across two simulated gait patterns while holding the subject inputs and noise setting fixed.
