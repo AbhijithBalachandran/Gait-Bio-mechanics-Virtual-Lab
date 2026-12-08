@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { firstStrideSamples } from '../../engine/syntheticGait';
 import ExperimentShell, { type StepConfig } from '../../components/ExperimentShell';
 import SignalPlot from '../../components/SignalPlot';
 import SummaryCard from '../../components/SummaryCard';
@@ -24,7 +25,7 @@ const ITEMS = [
 function CombinedSignalsLab({ onComplete }: { onComplete: (score: number) => void }) {
   const recording = useMemo(() => detectorRecording(), []);
   const { data, pressure } = recording;
-  const count = Math.round(data.params.cycleTime * data.sampleRate);
+  const count = firstStrideSamples(data);
   const traces = [pressure, data.signals.gyroY, data.signals.accZ];
   const [choices, setChoices] = useState<Record<number, number>>({});
   const [submitted, setSubmitted] = useState(false);

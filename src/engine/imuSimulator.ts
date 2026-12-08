@@ -105,6 +105,25 @@ export function applyLowPassFilter(
   return result;
 }
 
+/**
+ * Zero-lag low-pass filter: the Butterworth filter run forwards and then backwards.
+ * Suitable for offline analysis only; the effective order doubles and the phase delay cancels.
+ */
+export function applyZeroLagLowPass(signal: number[], cutoff: number, sampleRate: number): number[] {
+  const forward = applyLowPassFilter(signal, cutoff, sampleRate);
+  return applyLowPassFilter(forward.reverse(), cutoff, sampleRate).reverse();
+}
+
+/** Group delay (s) of the causal 2nd-order Butterworth filter at low frequency: √2 / (2π·fc). */
+export function butterworthDelay(cutoff: number): number {
+  return Math.SQRT2 / (2 * Math.PI * cutoff);
+}
+
+/** Time constant (s) of a complementary filter with gyro weight α at the given sample rate: τ = α·Δt / (1 − α). */
+export function complementaryTimeConstant(alpha: number, sampleRate: number): number {
+  return alpha >= 1 ? Infinity : alpha / ((1 - alpha) * sampleRate);
+}
+
 /* ═══════════════════════════════════════════════════════
    complementaryFilter
    Fuses accelerometer (tilt) and gyroscope (angular rate)
@@ -136,60 +155,4 @@ export function complementaryFilter(
   }
 
   return result;
-}
-
-/* ═══════════════════════════════════════════════════════
-   detectHeelStrikes
-   Detects heel-strike events from vertical acceleration
-   Returns array of sample indices where heel strikes occur
-   ═══════════════════════════════════════════════════════ */
-
-export function detectHeelStrikes(
-  accZ: number[],
-  threshold: number = 11.0,
-  minGap: number = 50
-): number[] {
-  const strikes: number[] = [];
-  let lastStrike = -minGap;
-
-  for (let i = 1; i < accZ.length - 1; i++) {
-    // Peak detection: value above threshold and is a local maximum
-    if (
-      accZ[i] > threshold &&
-      accZ[i] >= accZ[i - 1] &&
-      accZ[i] >= accZ[i + 1] &&
-      i - lastStrike >= minGap
-    ) {
-      strikes.push(i);
-      lastStrike = i;
-    }
-  }
-
-  return strikes;
-}
-
-/* ═══════════════════════════════════════════════════════
-   detectToeOffs
-   Detects toe-off events from FSR toe signal
-   Returns array of sample indices where toe-off occurs
-   (falling edge detection)
-   ═══════════════════════════════════════════════════════ */
-
-export function detectToeOffs(
-  fsrToe: number[],
-  threshold: number = 0.3
-): number[] {
-  const toeOffs: number[] = [];
-  let wasAbove = false;
-
-  for (let i = 0; i < fsrToe.length; i++) {
-    if (fsrToe[i] > threshold) {
-      wasAbove = true;
-    } else if (wasAbove && fsrToe[i] <= threshold) {
-      toeOffs.push(i);
-      wasAbove = false;
-    }
-  }
-
-  return toeOffs;
 }

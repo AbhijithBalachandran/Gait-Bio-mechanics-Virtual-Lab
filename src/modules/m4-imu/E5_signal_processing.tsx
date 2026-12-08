@@ -10,7 +10,7 @@ import ReflectionStep from '../../steps/ReflectionStep';
 import SummaryStep from '../../steps/SummaryStep';
 import QuizEngine, { type QuizQuestion } from '../../components/QuizEngine';
 import SignalPlot, { type SignalChannel } from '../../components/SignalPlot';
-import { applyLowPassFilter, addSensorNoise } from '../../engine/imuSimulator';
+import { applyLowPassFilter, addSensorNoise, applyZeroLagLowPass, butterworthDelay } from '../../engine/imuSimulator';
 
 /* ═══════════════════════════════════════════════════════
    Experiment 5 — Filtering IMU Signals
@@ -38,21 +38,23 @@ function computeSNR(reference: number[], estimate: number[]): number {
   return 10 * Math.log10(Math.max(signalPower, Number.EPSILON) / Math.max(errorPower, Number.EPSILON));
 }
 
-type FilterType = 'butterworth' | 'moving-average';
+type FilterType = 'butterworth' | 'zero-lag' | 'moving-average';
 const SETTINGS = Array.from({ length: 49 }, (_, i) => i + 1);
 
 function useFilteredSignals(setting: number, filterType: FilterType, noiseSeed: number) {
   const simulate = useLabSimulation();
   const prepared = useMemo(() => {
-    const base = simulate({ height_cm: 170, weight_kg: 70, gender: 'male', age: 25, distance_m: 10 }, { noise: 0 });
+    const base = simulate({ height_cm: 170, weight_kg: 70, sex: 'male', age: 25, distance_m: 10 }, { noise: 0 });
     const clean = base.signals.accZ.slice(0, 6 * base.sampleRate);
     const mean = clean.reduce((sum, value) => sum + value, 0) / clean.length;
     const raw = addSensorNoise(clean.map((value) => value - mean), 0, noiseSeed).map((value) => value + mean);
     const filter = (type: FilterType, value: number) => type === 'butterworth'
-      ? applyLowPassFilter(raw, value, base.sampleRate) : movingAverage(raw, value);
+      ? applyLowPassFilter(raw, value, base.sampleRate)
+      : type === 'zero-lag' ? applyZeroLagLowPass(raw, value, base.sampleRate) : movingAverage(raw, value);
     const rawSNR = computeSNR(clean, raw);
     const bestSNR = Math.max(...SETTINGS.flatMap((value) => [
       computeSNR(clean, filter('butterworth', value)),
+      computeSNR(clean, filter('zero-lag', value)),
       computeSNR(clean, filter('moving-average', value)),
     ]));
     return { clean, raw, filter, rawSNR, bestSNR, sampleRate: base.sampleRate, nSamples: clean.length };
@@ -80,14 +82,17 @@ function SignalProcessingResults({ onComplete }: { onComplete?: (score: number) 
       <p>Increase SNR against the clean reference. The score uses the improvement available from the controls for this recording. Timing shifts and waveform distortion count as error.</p>
       <label>Filter
         <select disabled={submitted} value={filterType} onChange={(event) => setFilterType(event.target.value as FilterType)}>
-          <option value="butterworth">Butterworth low-pass</option><option value="moving-average">Moving average</option>
+          <option value="butterworth">Butterworth low-pass (real-time, causal)</option>
+          <option value="zero-lag">Butterworth forward–backward (offline, zero lag)</option>
+          <option value="moving-average">Moving average</option>
         </select>
       </label>
-      <label>{filterType === 'butterworth' ? `Cutoff ${setting} Hz` : `Window ${setting} samples`}
+      <label>{filterType === 'moving-average' ? `Window ${setting} samples` : `Cutoff ${setting} Hz`}
         <input type="range" min={1} max={49} value={setting} disabled={submitted} onChange={(event) => setSetting(Number(event.target.value))} />
       </label>
       <SignalPlot channels={channels} sampleRate={sampleRate} windowSeconds={clean.length / sampleRate} />
       <p>Raw {rawSNR.toFixed(2)} dB · Filtered {filteredSNR.toFixed(2)} dB · Best available {bestSNR.toFixed(2)} dB</p>
+      {filterType === 'butterworth' && <p>A causal 2nd-order Butterworth at {setting} Hz delays slow signal components by about {(butterworthDelay(setting) * 1000).toFixed(0)} ms. Running the same filter forwards and backwards removes the delay but needs the whole recording, so it only works offline.</p>}
       <p>Score {Math.round(score)}%</p>
       {!submitted && <button className="btn-primary" type="button" onClick={() => { setSubmitted(true); onComplete?.(score); }}>Submit filter settings</button>}
     </div>
@@ -145,7 +150,7 @@ function SignalProcessingPractice(): React.JSX.Element {
         <input type="range" min={1} max={49} step={1} value={cutoff}
           onChange={(e) => setCutoff(parseInt(e.target.value))}
           style={{ flex: 1, accentColor: 'var(--teal)' }} />
-        <span style={{ fontFamily: 'var(--mono)', fontSize: '0.75rem', color: 'var(--teal)', minWidth: '50px' }}>{cutoff} {filterType === 'butterworth' ? 'Hz' : 'samples'}</span>
+        <span style={{ fontFamily: 'var(--mono)', fontSize: '0.75rem', color: 'var(--teal)', minWidth: '50px' }}>{cutoff} {filterType === 'moving-average' ? 'samples' : 'Hz'}</span>
       </div>
 
       <SignalPlot channels={channels} sampleRate={sampleRate} windowSeconds={3} currentSample={currentSample} height={180} />
@@ -161,8 +166,8 @@ function SignalProcessingPredictions({ onComplete }: { onComplete?: (score: numb
       type: 'fillin', id: 'sp-pred-1',
       question: 'What is the typical frequency range of the walking gait signal? (center Hz)',
       correctAnswer: 2, tolerance: 1, unit: 'Hz',
-      formula: 'Walking cadence ~100 steps/min = ~0.8 Hz stride rate. With harmonics, gait signal spans 0.5–5 Hz.',
-      hint: 'Walking cadence is about 100 steps/minute. Convert to Hz (cycles per second).',
+      formula: 'Cadence ~110–120 steps/min ≈ 2 steps/s ≈ 1 Hz stride rate. With harmonics, most gait signal energy lies in about 0.5–5 Hz.',
+      hint: 'Walking cadence is about 110–120 steps per minute. Convert steps per minute to steps per second.',
     },
     {
       type: 'mc', id: 'sp-pred-2',
@@ -252,7 +257,7 @@ The cutoff is a design choice that depends on the signal and the analysis object
       component: (
         <SummaryStep
           experimentTitle="Filtering IMU Signals"
-          keyFormula="A low-pass filter attenuates frequencies progressively above its cutoff"
+          keyFormula="Low-pass filters attenuate above the cutoff · a causal 2nd-order Butterworth delays slow components by about √2 / (2π·fc) · forward–backward (zero-lag) filtering removes the delay offline"
           keyConcept="Select settings by comparing the filtered trace with a reference. Excess smoothing can change both peak amplitude and event timing."
           badgeId="signal-cleaner"
           moduleId="m4"

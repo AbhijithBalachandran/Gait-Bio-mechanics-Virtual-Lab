@@ -1,5 +1,6 @@
 // src/modules/m1-gait-fundamentals/E3_double_support.tsx
 import React, { useState, useMemo } from 'react';
+import { firstStrideSamples } from '../../engine/syntheticGait';
 import { contactIntervals } from '../../engine/gaitPhysics';
 import { useLabSimulation } from '../../hooks/useLabSimulation';
 import ExperimentShell, { type StepConfig } from '../../components/ExperimentShell';
@@ -24,9 +25,9 @@ import SignalPlot from '../../components/SignalPlot';
 function DoubleSupportResults({ onComplete }: { onComplete?: (score: number) => void }): React.JSX.Element {
   const simulate = useLabSimulation();
   const data = useMemo(() => simulate({
-    height_cm: 170, weight_kg: 70, gender: 'male', age: 25, distance_m: 10, seed: 303,
+    height_cm: 170, weight_kg: 70, sex: 'male', age: 25, distance_m: 10, seed: 303,
   }), [simulate]);
-  const count = Math.round(data.params.cycleTime * data.sampleRate);
+  const count = firstStrideSamples(data);
   const both = data.signals.leftContact.slice(0, count).map((left, i) => left && data.signals.rightContact[i]);
   const target = contactIntervals(both).flatMap(({ start, end }) => [start, end]);
   const [sample, setSample] = useState(0);
@@ -66,9 +67,9 @@ function DoubleSupportPractice(): React.JSX.Element {
   const simulate = useLabSimulation();
   const [speed, setSpeed] = useState(1.2);
   const data = useMemo(() => simulate({
-    height_cm: 170, weight_kg: 70, gender: 'male', age: 25, distance_m: 8,
+    height_cm: 170, weight_kg: 70, sex: 'male', age: 25, distance_m: 8,
   }, { speed_ms: speed }), [simulate, speed]);
-  const count = Math.round(data.params.cycleTime * data.sampleRate);
+  const count = firstStrideSamples(data);
   const doubleSupport = data.signals.leftContact.slice(0, count).filter((left, i) => left && data.signals.rightContact[i]).length;
   return (
     <div className="lab-stack">
@@ -212,7 +213,7 @@ Double-support duration varies with walking speed and the individual. In this si
               question: 'DS occurrences per cycle',
               actualValue: '2',
               unit: 'times',
-              explanation: 'Double support occurs twice per cycle: at loading response (initial contact) and at pre-swing (terminal stance). This is consistent across all walking speeds.',
+              explanation: 'Double support occurs twice per cycle: at loading response (after initial contact) and at pre-swing (the end of stance). Both intervals shrink as walking speed rises.',
             },
             {
               id: 'ds-ref-2',
@@ -220,7 +221,7 @@ Double-support duration varies with walking speed and the individual. In this si
               question: 'DS percentage of cycle',
               actualValue: '20',
               unit: '%',
-              explanation: 'At 1.2 m/s, each DS period ≈ 10% of cycle. Two periods = 20% total. Formula: DS% = 2 × (Stance% − 50%) ≈ 2 × 10% = 20%.',
+              explanation: 'At 1.2 m/s, each DS period ≈ 10% of cycle. Two periods = 20% total. For symmetric walking, DS% = 2 × (Stance% − 50%) ≈ 2 × 10% = 20%.',
             },
             {
               id: 'ds-ref-3',
@@ -228,7 +229,7 @@ Double-support duration varies with walking speed and the individual. In this si
               question: 'DS change with age',
               actualValue: 'Increases',
               unit: '',
-              explanation: 'DS time increases with age from ~20% to ~30%. This is a balance compensation — more time with both feet on the ground provides greater stability.',
+              explanation: 'Double support is often longer in older adults, partly because they walk more slowly and partly as a balance strategy: more time with both feet on the ground widens the base of support.',
             },
           ]}
         />
@@ -241,7 +242,7 @@ Double-support duration varies with walking speed and the individual. In this si
       component: (
         <SummaryStep
           experimentTitle="Double Support Phase"
-          keyFormula="DS occurs 2× per cycle | DS% = 2 × (Stance% − 50%) ≈ 20% | DS → 0 at running"
+          keyFormula="DS occurs 2× per cycle | symmetric walking: DS% = 2 × (Stance% − 50%) ≈ 20% | running has no double support"
           keyConcept="A typical walking stride has two double-support intervals. Measure their total duration from the overlap of both feet’s contact traces."
           moduleId="m1"
           expId="double-support"

@@ -19,7 +19,7 @@ const QUESTIONS: QuizQuestion[] = [
 
 function ParkinsonLab({ onComplete }: { onComplete: (score: number) => void }) {
   const recordings = useMemo(() => {
-    const subject = { height_cm: 170, weight_kg: 70, gender: 'other' as const, age: 60, distance_m: 6, noise: .05, seed: 454 };
+    const subject = { height_cm: 170, weight_kg: 70, sex: 'other' as const, age: 60, distance_m: 6, noise: .05, seed: 454 };
     return [generateGaitData(subject), generateGaitData({ ...subject, pathology: 'parkinsonian' })];
   }, []);
   return (

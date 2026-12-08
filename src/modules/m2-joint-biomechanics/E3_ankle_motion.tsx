@@ -11,7 +11,7 @@ import SummaryStep from '../../steps/SummaryStep';
 import QuizEngine, { type QuizQuestion } from '../../components/QuizEngine';
 import GaitCanvas from '../../components/GaitCanvas';
 import SignalPlot, { type SignalChannel } from '../../components/SignalPlot';
-import { type GaitData } from '../../engine/syntheticGait';
+import { type GaitData, firstStrideSamples } from '../../engine/syntheticGait';
 
 /* ═══════════════════════════════════════════════════════
    Experiment 3 — Ankle — The Propulsion Spring
@@ -28,7 +28,7 @@ function AnkleResults({ onComplete }: { onComplete?: (score: number) => void }):
 
   const gaitData: GaitData = useMemo(() => {
     return simulate({
-      height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
+      height_cm: 170, weight_kg: 70, sex: 'male', age: 25,
       distance_m: 10, speed_ms: 1.2, noise: 0.1, seed: 400,
     });
   }, [simulate]);
@@ -50,12 +50,12 @@ function AnkleResults({ onComplete }: { onComplete?: (score: number) => void }):
   }), [gaitData, scaledAnkle, mobility]);
 
   const peakPF = useMemo(() => {
-    const cycleLen = Math.round(gaitData.params.cycleTime * gaitData.sampleRate);
+    const cycleLen = firstStrideSamples(gaitData);
     return Number(Math.min(...scaledAnkle.slice(0, cycleLen)).toFixed(1));
   }, [scaledAnkle, gaitData]);
 
   const effectiveSpeed = Number(gaitData.params.speed.toFixed(2));
-  const propulsionForce = Math.round(Math.max(...gaitData.signals.grfAP.slice(0, Math.round(gaitData.params.cycleTime * gaitData.sampleRate))));
+  const propulsionForce = Math.round(Math.max(...gaitData.signals.grfAP.slice(0, firstStrideSamples(gaitData))));
 
   const channels: SignalChannel[] = useMemo(() => [
     { id: 'ankleAngle', label: 'Ankle Angle (°)', data: scaledAnkle, color: '#ff7a45', visible: true },
@@ -173,7 +173,7 @@ function AnklePractice(): React.JSX.Element {
   const [mobility, setMobility] = useState<number>(1.0);
   const gaitData: GaitData = useMemo(() => {
     return simulate({
-      height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
+      height_cm: 170, weight_kg: 70, sex: 'male', age: 25,
       distance_m: 15, speed_ms: 1.2, noise: 0.3, seed: 410,
     });
   }, [simulate]);
@@ -257,11 +257,9 @@ function E3AnkleMotion(): React.JSX.Element {
       component: (
         <ContextStep
           title="Ankle — The Propulsion Spring"
-          body={`The ankle joint is the most remarkable energy-recycling mechanism in the human body. During mid-stance, the ankle dorsiflexes approximately 10° as the body passes over the foot, stretching the Achilles tendon like loading a spring. At push-off, this stored energy is released explosively as the ankle plantarflexes approximately 20°, propelling the body forward.
+          body={`The ankle plantarflexes slightly after initial contact as the foot lowers to the ground, then dorsiflexes to about 10° in mid- and terminal stance as the shank rotates forward over the foot. The calf muscle–tendon unit lengthens under load during this period and stores elastic energy in the Achilles tendon. At push-off the ankle plantarflexes to about 15–20° near toe-off and the plantarflexors produce the largest burst of positive joint power in the walking stride.
 
-The Achilles tendon stores 15–30 joules of elastic energy per step — this is why humans walk with remarkable energy efficiency. The ankle generates approximately 50% of the total positive mechanical work during walking, making it the primary propulsive joint. The plantarflexor muscles (gastrocnemius, soleus) are the largest muscle group below the knee.
-
-Ankle mobility is a critical parameter: too stiff and the ankle loses its shock-absorbing capacity; too compliant and push-off power is diminished. This is why ankle joint replacements and fusions have such a profound impact on walking efficiency and comfort.`}
+Joint power is the product of joint moment and angular velocity, so a joint angle trace alone cannot show power; an inverse-dynamics model with ground reaction forces is needed. Restricted dorsiflexion, plantarflexor weakness and dorsiflexor weakness (foot drop) each change this pattern in characteristic ways.`}
 
         />
       ),
@@ -278,7 +276,7 @@ Ankle mobility is a critical parameter: too stiff and the ankle loses its shock-
       id: 'protocol', name: 'Protocol', xpReward: 20,
       component: (
         <ProtocolStep steps={[
-          { id: 'p1', title: 'Observe Push-Off', description: 'Watch the animation closely at the moment of toe-off. Notice the explosive ankle plantarflexion that propels the body forward.', icon: '🦶' },
+          { id: 'p1', title: 'Observe Push-Off', description: 'Watch the animation around toe-off. Notice the rapid ankle plantarflexion during push-off.', icon: '🦶' },
           { id: 'p2', title: 'Read the Mobility Slider', description: 'Use the slider to scale the ankle angle from 0.5× to 2.0×.', icon: '🔧' },
           { id: 'p3', title: 'Compare angle with force', description: 'Observe how the signed plantarflexion peak changes while the reference speed and ground reaction force stay fixed.', icon: '⚡' },
           { id: 'p4', title: 'Record 3 Conditions', description: 'Record data at 3 different mobility settings (e.g., 0.5×, 1.0×, 2.0×). You need at least 3 recordings to complete this step.', icon: '📝' },

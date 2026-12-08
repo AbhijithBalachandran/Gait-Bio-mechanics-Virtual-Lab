@@ -11,7 +11,7 @@ import SummaryStep from '../../steps/SummaryStep';
 import QuizEngine, { type QuizQuestion } from '../../components/QuizEngine';
 import GaitCanvas from '../../components/GaitCanvas';
 import SignalPlot, { type SignalChannel } from '../../components/SignalPlot';
-import { type GaitData } from '../../engine/syntheticGait';
+import { type GaitData, walkSpeedLimit } from '../../engine/syntheticGait';
 import { motion } from 'framer-motion';
 
 /* ═══════════════════════════════════════════════════════
@@ -22,9 +22,12 @@ import { motion } from 'framer-motion';
 
 /* ── Results: Predict-then-reveal ratio game ── */
 
+const RESULT_SPEEDS = [0.6, 1.0, 1.4, 1.8];
+const MAX_WALK_SPEED = Math.floor(walkSpeedLimit(170) * 10) / 10;
+
 function StanceSwingResults({ onComplete }: { onComplete?: (score: number) => void }): React.JSX.Element {
   const simulate = useLabSimulation();
-  const [speed, setSpeed] = useState<number>(1.0);
+  const [speed, setSpeed] = useState<number>(RESULT_SPEEDS[0]);
   const [prediction, setPrediction] = useState<string>('');
   const [revealed, setRevealed] = useState<boolean>(false);
   const [history, setHistory] = useState<{ speed: number; predicted: number; actual: number; error: number }[]>([]);
@@ -32,15 +35,14 @@ function StanceSwingResults({ onComplete }: { onComplete?: (score: number) => vo
 
   const gaitData: GaitData = useMemo(() => {
     return simulate({
-      height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
+      height_cm: 170, weight_kg: 70, sex: 'male', age: 25,
       distance_m: 10, speed_ms: speed, noise: 0.15, seed: 55,
     }, { speed_ms: speed });
   }, [simulate, speed]);
 
   const stancePct = gaitData.params.stanceRatio * 100;
   const swingPct = gaitData.params.swingRatio * 100;
-  const isRunning = gaitData.params.locomotion === 'run';
-
+  
   React.useEffect(() => {
     const timer = setInterval(() => {
       setCurrentSample((s) => (s + 1) % gaitData.nSamples);
@@ -69,8 +71,8 @@ function StanceSwingResults({ onComplete }: { onComplete?: (score: number) => vo
   const handleNextSpeed = useCallback((): void => {
     setRevealed(false);
     setPrediction('');
-    // Advance speed
-    if (speed < 2.5) setSpeed((s) => Math.round((s + 0.5) * 10) / 10);
+    const next = RESULT_SPEEDS.find((value) => value > speed + 1e-9);
+    if (next !== undefined) setSpeed(next);
     else {
       // All done
       const avgError = history.length > 0
@@ -86,14 +88,14 @@ function StanceSwingResults({ onComplete }: { onComplete?: (score: number) => vo
       {/* Speed slider */}
       <div className="lab-phone-row" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
         <label style={{ fontSize: '0.75rem', color: 'var(--text2)', fontWeight: 600 }}>Speed:</label>
-        <input type="range" min={0.5} max={3.5} step={0.1} value={speed}
+        <input type="range" min={0.5} max={MAX_WALK_SPEED} step={0.1} value={speed}
           onChange={(e) => { setSpeed(Number(e.target.value)); setRevealed(false); setPrediction(''); }}
           style={{ flex: 1, accentColor: 'var(--accent)' }} />
         <span style={{
           fontSize: '0.875rem', fontWeight: 700, fontFamily: 'var(--mono)',
-          color: isRunning ? 'var(--red)' : 'var(--accent)',
+          color: 'var(--accent)',
         }}>
-          {speed.toFixed(1)} m/s {isRunning ? '(RUNNING)' : ''}
+          {speed.toFixed(1)} m/s
         </span>
       </div>
 
@@ -123,16 +125,10 @@ function StanceSwingResults({ onComplete }: { onComplete?: (score: number) => vo
         </div>
       </div>
 
-      {/* Double support indicator */}
-      {isRunning && (
-        <div style={{
-          padding: '10px 14px', borderRadius: '8px', fontSize: '0.8125rem', fontWeight: 600,
-          background: '#ff525215', border: '1px solid #ff525240', color: '#ff5252',
-          textAlign: 'center',
-        }}>
-          🏃 RUNNING MODE — No double support phase! Both feet leave the ground simultaneously.
-        </div>
-      )}
+      <p style={{ fontSize: '0.75rem', color: 'var(--text3)' }}>
+        Double support {revealed ? `${(gaitData.params.doubleSupport * 100).toFixed(1)}% of the cycle` : 'hidden until you predict'}.
+        The lab models walking only: above about {MAX_WALK_SPEED.toFixed(1)} m/s (Froude number ≈ 0.5 for this leg length) most adults change to running.
+      </p>
 
       {/* Prediction input */}
       {!revealed && (
@@ -237,7 +233,7 @@ function StanceSwingPractice(): React.JSX.Element {
 
   const gaitData: GaitData = useMemo(() => {
     return simulate({
-      height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
+      height_cm: 170, weight_kg: 70, sex: 'male', age: 25,
       distance_m: 10, speed_ms: speed, noise: 0.2, seed: 77 + round,
     }, { speed_ms: speed, seed: 77 + round });
   }, [simulate, speed, round]);
@@ -246,7 +242,7 @@ function StanceSwingPractice(): React.JSX.Element {
 
   // New target each round
   React.useEffect(() => {
-    const targets = [55, 62, 50, 57, 53];
+    const targets = [58, 62, 56, 60, 63];
     setTargetStance(targets[(round - 1) % targets.length]);
     setSubmitted(false);
     setSpeed(1.2);
@@ -277,7 +273,7 @@ function StanceSwingPractice(): React.JSX.Element {
 
       <div className="lab-phone-row" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
         <label style={{ fontSize: '0.75rem', color: 'var(--text2)' }}>Adjust speed:</label>
-        <input type="range" min={0.5} max={3.0} step={0.05} value={speed}
+        <input type="range" min={0.5} max={MAX_WALK_SPEED} step={0.05} value={speed}
           onChange={(e) => { setSpeed(Number(e.target.value)); setSubmitted(false); }}
           style={{ flex: 1, accentColor: 'var(--accent)' }} />
         <span style={{ fontSize: '0.875rem', fontFamily: 'var(--mono)', color: 'var(--accent)', minWidth: '60px' }}>
@@ -321,16 +317,16 @@ function StanceSwingPredictions({ onComplete }: { onComplete?: (score: number) =
       options: ['Increase', 'Stay the same', 'Decrease', 'Double'],
       correctIndex: 2,
       explanation: 'As walking speed increases, stance phase percentage decreases as the fraction of the cycle spent in contact typically decreases.',
-      hint: 'At running speeds, stance drops below 50%. What does this imply about the trend?',
+      hint: 'Faster walking shortens the time each foot spends on the ground relative to the whole stride.',
     },
     {
       type: 'mc',
       id: 'ss-pred-2',
-      question: 'At what speed does this model switch from walking to running?',
-      options: ['2 m/s', '3 m/s', '4 m/s', '5 m/s'],
+      question: 'Adults usually change from walking to running near which Froude number (speed² ÷ gravity × leg length)?',
+      options: ['0.1', '0.5', '1.0', '2.0'],
       correctIndex: 1,
-      explanation: 'The simulator switches to running at 3 m/s. Human transition speeds vary with the person and conditions.',
-      hint: 'Look at the model’s speed label near its upper range.',
+      explanation: 'The preferred walk–run transition occurs near Fr ≈ 0.5, about 2 m/s for a 0.9 m leg on Earth. Individuals vary.',
+      hint: 'At Fr = 1 the centripetal requirement of vaulting over the stance leg equals gravity, so walking becomes impossible before that.',
     },
     {
       type: 'fillin',
@@ -368,7 +364,7 @@ function E2StanceSwing(): React.JSX.Element {
           title="Stance vs Swing Timing"
           body={`The stance phase is the weight-bearing period when the foot contacts the ground, providing body weight support and propulsive force. It consists of loading response, mid-stance, terminal stance, and pre-swing. The swing phase advances the limb forward through the air, consisting of initial, mid, and terminal swing.
 
-The stance-to-swing ratio is speed-dependent. This teaching model has about 60% stance at 1.2 m/s and less at higher walking speeds. It changes to an illustrative running model at 3 m/s, with flight intervals and no double support. Actual walk–run transitions depend on the person and conditions.
+The stance-to-swing ratio is speed-dependent. Stance is about 60% of the cycle at 1.2 m/s and falls by roughly 0.5–0.7 percentage points for every 0.1 m/s faster. Double support shrinks as stance shortens. Most adults change to running near a Froude number of 0.5 (about 2 m/s for a 0.9 m leg), where double support would vanish; this lab models walking only.
 
 Comparing left and right contact times describes the pattern. Interpreting the cause requires other measurements and context.`}
         />
@@ -401,8 +397,8 @@ Comparing left and right contact times describes the pattern. Interpreting the c
         <ProtocolStep
           steps={[
             { id: 'p1', title: 'Observe the Bar Chart', description: 'Watch the stance/swing ratio bar update in real-time. The blue bar shows stance percentage and the green bar shows swing percentage.', icon: '📊' },
-            { id: 'p2', title: 'Change Walking Speed', description: 'Use the speed slider to vary walking speed from 0.5 to 3.0 m/s. Watch how the stance/swing ratio changes at each speed.', icon: '🎚️' },
-            { id: 'p3', title: 'Watch the Ratio Change', description: 'As speed increases, notice how stance percentage decreases while swing percentage increases. At 3+ m/s, the gait transitions to running.', icon: '👁️' },
+            { id: 'p2', title: 'Change Walking Speed', description: `Use the speed slider to vary walking speed from 0.5 to ${MAX_WALK_SPEED.toFixed(1)} m/s. Watch how the stance/swing ratio changes at each speed.`, icon: '🎚️' },
+            { id: 'p3', title: 'Watch the Ratio Change', description: 'As speed increases, stance percentage decreases, swing percentage increases and double support shrinks.', icon: '👁️' },
             { id: 'p4', title: 'Predict Before Revealing', description: 'In the Results step, you must predict the stance percentage at each speed BEFORE the answer is revealed. Your accuracy determines your score.', icon: '🔮' },
           ]}
         />
@@ -438,15 +434,15 @@ Comparing left and right contact times describes the pattern. Interpreting the c
               question: 'Effect of speed on stance%',
               actualValue: 'Decreases',
               unit: '',
-              explanation: 'Stance% decreases approximately 2% per 0.1 m/s increase above 1.4 m/s. This is because faster walking demands quicker limb advancement.',
+              explanation: 'In this model stance falls by about 0.65 percentage points per 0.1 m/s, close to reported values. Faster walking shortens contact relative to the stride.',
             },
             {
               id: 'ss-ref-2',
               predictionKey: 'ss-pred-2',
-              question: 'Walk-run transition speed',
-              actualValue: '~3.0',
-              unit: 'm/s',
-              explanation: 'At ~3 m/s, double support disappears and flight phases appear, marking the transition from walking to running.',
+              question: 'Walk–run transition Froude number',
+              actualValue: '~0.5',
+              unit: '',
+              explanation: 'Fr = v²/(gL) ≈ 0.5 gives about 2.1 m/s for a 0.9 m leg on Earth. Running adds flight phases and removes double support.',
             },
             {
               id: 'ss-ref-3',
@@ -467,8 +463,8 @@ Comparing left and right contact times describes the pattern. Interpreting the c
       component: (
         <SummaryStep
           experimentTitle="Stance vs Swing Timing"
-          keyFormula="Stance% ≈ 60% at 1.2m/s, decreases ~2% per 0.1 m/s above 1.4 m/s. At 3+ m/s → Running (no DS)"
-          keyConcept="The stance/swing ratio is speed-dependent. Stance decreases from ~65% at slow walking to ~50% at the walk-run transition. Prolonged stance indicates pain avoidance or weakness."
+          keyFormula="Stance ≈ 60% at 1.2 m/s, about 0.5–0.7 percentage points less per 0.1 m/s faster · walk–run transition near Fr = v²/(gL) ≈ 0.5"
+          keyConcept="Stance and double support shrink as walking speed rises. A shortened stance on one limb can indicate pain avoidance; prolonged stance and double support can indicate weakness or impaired balance."
           moduleId="m1"
           expId="stance-swing"
           nextExpPath="/experiment/m1/double-support"

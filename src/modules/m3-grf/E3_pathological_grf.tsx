@@ -1,5 +1,6 @@
 // src/modules/m3-grf/E3_pathological_grf.tsx
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import { firstStrideSamples } from '../../engine/syntheticGait';
 import { useLabSimulation } from '../../hooks/useLabSimulation';
 import ExperimentShell, { type StepConfig } from '../../components/ExperimentShell';
 import ContextStep from '../../steps/ContextStep';
@@ -52,13 +53,13 @@ function PathologicalResults({ onComplete }: { onComplete?: (score: number) => v
 
   // Normal reference
   const normalData = useMemo(() => simulate({
-    height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
+    height_cm: 170, weight_kg: 70, sex: 'male', age: 25,
     distance_m: 10, speed_ms: 1.2, noise: 0.1, seed: 800, pathology: 'normal',
   }, { pathology: 'normal' }), [simulate]);
 
   // Explore/Mystery data
   const pathData = useMemo(() => simulate({
-    height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
+    height_cm: 170, weight_kg: 70, sex: 'male', age: 25,
     distance_m: 10, speed_ms: 1.2, noise: 0.1, seed: 810 + mysteryRound,
     pathology: viewMode === 'explore' ? selectedPathology : currentMystery,
   }, { seed: 810 + mysteryRound, pathology: viewMode === 'explore' ? selectedPathology : currentMystery }), [simulate, mysteryRound, viewMode, selectedPathology, currentMystery]);
@@ -93,7 +94,7 @@ function PathologicalResults({ onComplete }: { onComplete?: (score: number) => v
   // Symmetry index
   const symmetryIndex = useMemo(() => {
     const grfV = pathData.signals.grfVertical;
-    const cycleLen = Math.round(pathData.params.cycleTime * pathData.sampleRate);
+    const cycleLen = firstStrideSamples(pathData);
     if (!cycleLen || grfV.length < cycleLen) return 0;
     const impulse = (values: number[]) => values.slice(0, cycleLen).reduce((sum, value) => sum + value, 0) / pathData.sampleRate;
     const left = impulse(grfV);
@@ -282,11 +283,11 @@ function PathologicalPractice(): React.JSX.Element {
   const simulate = useLabSimulation();
   const [pathology, setPathology] = useState<Pathology>('parkinsonian');
   const gaitData = useMemo(() => simulate({
-    height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
+    height_cm: 170, weight_kg: 70, sex: 'male', age: 25,
     distance_m: 10, speed_ms: 1.2, noise: 0.2, seed: 820, pathology,
   }, { pathology }), [pathology, simulate]);
   const normalData = useMemo(() => simulate({
-    height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
+    height_cm: 170, weight_kg: 70, sex: 'male', age: 25,
     distance_m: 10, speed_ms: 1.2, noise: 0.1, seed: 830, pathology: 'normal',
   }, { pathology: 'normal' }), [simulate]);
   const [currentSample, setCurrentSample] = useState<number>(0);
@@ -328,19 +329,19 @@ function PathologicalPredictions({ onComplete }: { onComplete?: (score: number) 
   const questions: QuizQuestion[] = [
     {
       type: 'mc', id: 'path-pred-1',
-      question: 'How does the simulated antalgic example change right-side force?',
-      options: ['Reducing the right-side peaks', 'Reducing second peak only', 'Increasing all peaks', 'No change'],
+      question: 'A person has a painful right knee. What do you expect for the right vertical force compared with the left?',
+      options: ['Lower peaks and a shorter stance on the right', 'Lower second peak only on the left', 'Higher peaks on the right', 'No difference'],
       correctIndex: 0,
-      explanation: 'This example applies reduced right vertical force during a shorter right stance interval.',
-      hint: 'Consider the example of reduced loading on one limb.',
+      explanation: 'An antalgic pattern reduces time and load on the painful limb: right stance and single support shorten and the right peaks fall, while the sound limb takes more of the load.',
+      hint: 'People limit how long and how hard they load a painful limb.',
     },
     {
       type: 'mc', id: 'path-pred-2',
-      question: 'What changes in the simulated Parkinsonian recording at the same mean speed?',
-      options: ['Only the force peaks increase', 'Timing changes with shorter steps', 'The force peaks reverse order', 'Only right-side force decreases'],
+      question: 'How does a shuffling Parkinsonian pattern typically change the vertical force curve?',
+      options: ['Higher, sharper peaks', 'Flatter curve with smaller peaks and a shallower valley', 'Peaks reverse order', 'Only the right side changes'],
       correctIndex: 1,
-      explanation: 'The model changes step length and contact timing and uses the same vertical force profile within contact.',
-      hint: 'Consider the timing effect of shorter steps at the same speed.',
+      explanation: 'Short, shuffling steps with reduced push-off and flat-foot contact mean smaller vertical accelerations of the centre of mass, so the curve flattens toward body weight. Double support is also longer.',
+      hint: 'Smaller centre-of-mass excursions need smaller deviations from body weight.',
     },
     {
       type: 'mc', id: 'path-pred-3',
@@ -372,9 +373,9 @@ function E3PathologicalGRF(): React.JSX.Element {
           title="Pathological GRF Patterns"
           body={`Health conditions and task differences can change force traces, including peak values and asymmetry. Understanding these patterns is essential for gait analysis in rehabilitation settings.
 
-The Parkinsonian example changes step length and contact timing while retaining the same basic vertical force profile within contact.
+The Parkinsonian example has short steps, reduced push-off and flat-foot contact, so its vertical force curve is flatter, with smaller peaks and a shallower valley, and double support is longer.
 
-Both asymmetric examples use shorter right stance and lower right vertical force. The antalgic example sets a larger right-side reduction than the hemiplegic example. These are parameters of the teaching model. Health conditions can overlap in measured gait features.`}
+In the hemiparetic example the affected limb has a shorter stance, lower loading and reduced push-off (second peak and propulsive force). In the antalgic example the painful limb has a markedly shorter stance and single support and lower peaks, while the sound limb takes more load. In both, the summed force of both feet still averages body weight over a stride. Health conditions overlap in measured gait features, so a force pattern alone does not establish a diagnosis.`}
 
         />
       ),
@@ -415,8 +416,8 @@ Both asymmetric examples use shorter right stance and lower right vertical force
       id: 'reflection', name: 'Reflection', xpReward: 20,
       component: (
         <ReflectionStep questions={[
-          { id: 'path-ref-1', predictionKey: 'path-pred-1', question: 'Antalgic GRF effect', actualValue: 'Reduced right-side peaks', unit: '', explanation: 'Both right-side peaks are reduced under the loading assumption in this example.' },
-          { id: 'path-ref-2', predictionKey: 'path-pred-2', question: 'Parkinsonian GRF', actualValue: 'Changed timing', unit: '', explanation: 'The example changes the timing of the same general force profile.' },
+          { id: 'path-ref-1', predictionKey: 'path-pred-1', question: 'Antalgic GRF effect', actualValue: 'Reduced right-side peaks', unit: '', explanation: 'The painful (right) limb shows lower peaks and a shorter stance; the sound limb carries more load.' },
+          { id: 'path-ref-2', predictionKey: 'path-pred-2', question: 'Parkinsonian GRF', actualValue: 'Flatter curve', unit: '', explanation: 'Smaller peaks, a shallower valley and longer double support follow from short steps and reduced push-off.' },
           { id: 'path-ref-3', predictionKey: 'path-pred-3', question: 'Symmetry Index formula', actualValue: 'SI=|L−R|/mean×100', unit: '', explanation: 'The index expresses the absolute left-right impulse difference relative to their mean.' },
         ]} />
       ),
@@ -427,7 +428,7 @@ Both asymmetric examples use shorter right stance and lower right vertical force
         <SummaryStep
           experimentTitle="Pathological GRF Patterns"
           keyFormula="Vertical impulse SI = |L − R| / [(L + R)/2] × 100"
-          keyConcept="Force magnitude and contact timing describe these modeled recordings. Real examples can share similar force patterns."
+          keyConcept="Pathology changes force magnitude, shape and timing, and shifts load between limbs. Impulse symmetry quantifies the shift; it does not identify the cause."
           moduleId="m3" expId="pathological-grf"
         />
       ),

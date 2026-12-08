@@ -10,7 +10,7 @@ import ReflectionStep from '../../steps/ReflectionStep';
 import SummaryStep from '../../steps/SummaryStep';
 import QuizEngine, { type QuizQuestion } from '../../components/QuizEngine';
 import GaitCanvas from '../../components/GaitCanvas';
-import { type GaitData } from '../../engine/syntheticGait';
+import { type GaitData, firstStrideSamples } from '../../engine/syntheticGait';
 import { GaitPhase } from '../../types/enums';
 import { GAIT_PHASES, phaseAt, PHASE_LABELS, PHASE_COLORS } from '../../engine/gaitPhysics';
 
@@ -23,9 +23,9 @@ import { GAIT_PHASES, phaseAt, PHASE_LABELS, PHASE_COLORS } from '../../engine/g
 function GaitCycleResults({ onComplete }: { onComplete?: (score: number) => void }): React.JSX.Element {
   const simulate = useLabSimulation();
   const data = useMemo(() => simulate({
-    height_cm: 170, weight_kg: 70, gender: 'male', age: 25, distance_m: 10, seed: 42,
+    height_cm: 170, weight_kg: 70, sex: 'male', age: 25, distance_m: 10, seed: 42,
   }), [simulate]);
-  const cycleSamples = Math.round(data.params.cycleTime * data.sampleRate);
+  const cycleSamples = firstStrideSamples(data);
   const [sample, setSample] = useState(0);
   const [marks, setMarks] = useState<number[]>([]);
   const [submitted, setSubmitted] = useState(false);
@@ -65,7 +65,7 @@ function GaitCyclePractice(): React.JSX.Element {
 
   useEffect(() => {
     const data = simulate({
-      height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
+      height_cm: 170, weight_kg: 70, sex: 'male', age: 25,
       distance_m: 20, speed_ms: speed, noise: 0.2, seed: 99,
     }, { speed_ms: speed });
     setGaitData(data);
@@ -136,7 +136,7 @@ function GaitCyclePredictions({ onComplete }: { onComplete?: (score: number) => 
       options: ['Heel Strike', 'Double Support', 'Toe Off', 'Swing'],
       correctIndex: 1,
       explanation: 'Double Support is the brief period when both feet contact the ground, occurring twice per gait cycle.',
-      hint: 'This phase provides maximum stability with the widest base of support.',
+      hint: 'Both feet share the body weight during this interval.',
     },
   ];
 
@@ -197,9 +197,9 @@ Phase timings vary with speed and the person. The model uses illustrative trajec
       component: (
         <ProtocolStep
           steps={[
-            { id: 'p1', title: 'Watch the Animation', description: 'Observe the gait animation carefully. Notice how each phase transitions smoothly into the next. The stick figure shows the full cycle from heel-strike to heel-strike.', icon: '👁️' },
+            { id: 'p1', title: 'Watch the Animation', description: 'Observe the gait animation carefully. Notice how each phase transitions smoothly into the next. The stick figure shows the full cycle from one initial contact to the next initial contact of the same foot.', icon: '👁️' },
             { id: 'p2', title: 'Notice Phase Colors', description: 'Each gait phase is highlighted with a distinct color. Watch how the background color changes at each phase transition boundary.', icon: '🎨' },
-            { id: 'p3', title: 'Observe the % Counter', description: 'The cycle position counter shows your current location within the gait cycle (0-100%). Stance occupies 0-60% and swing occupies 60-100%.', icon: '📊' },
+            { id: 'p3', title: 'Observe the % Counter', description: 'The cycle position counter shows your current location within the gait cycle (0-100%). Stance ends at toe-off, about 60% of the cycle at this speed; the counter shows where it falls for this recording.', icon: '📊' },
             { id: 'p4', title: 'Prepare for Phase Marking', description: 'In Results, scrub the recording and select a point inside each named phase.', icon: '🎯' },
           ]}
         />
@@ -251,7 +251,7 @@ Phase timings vary with speed and the person. The model uses illustrative trajec
               question: 'Both feet on ground phase',
               actualValue: 'Double Support',
               unit: '',
-              explanation: 'Double support occurs twice per gait cycle: once during loading response (after heel strike) and once during pre-swing (before toe off). Total ≈ 20% of cycle.',
+              explanation: 'Double support occurs twice per gait cycle: once during loading response (after initial contact) and once during pre-swing (before toe-off). Total ≈ 20% of cycle.',
             },
           ]}
         />

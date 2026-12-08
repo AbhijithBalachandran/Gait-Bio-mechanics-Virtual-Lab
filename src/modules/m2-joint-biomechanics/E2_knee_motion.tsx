@@ -11,7 +11,7 @@ import SummaryStep from '../../steps/SummaryStep';
 import QuizEngine, { type QuizQuestion } from '../../components/QuizEngine';
 import GaitCanvas from '../../components/GaitCanvas';
 import SignalPlot, { type SignalChannel } from '../../components/SignalPlot';
-import { type GaitData } from '../../engine/syntheticGait';
+import { type GaitData, firstStrideSamples } from '../../engine/syntheticGait';
 import { motion } from 'framer-motion';
 
 /* ═══════════════════════════════════════════════════════
@@ -32,7 +32,7 @@ function KneeMotionResults({ onComplete }: { onComplete?: (score: number) => voi
 
   useEffect(() => {
     const data = simulate({
-      height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
+      height_cm: 170, weight_kg: 70, sex: 'male', age: 25,
       distance_m: 10, speed_ms: 1.2, noise: 0.1, seed: 300,
     });
     setGaitData(data);
@@ -50,7 +50,7 @@ function KneeMotionResults({ onComplete }: { onComplete?: (score: number) => voi
   const actualPeaks = useMemo(() => {
     if (!gaitData) return { peak1Pct: 15, peak1Val: 15, peak2Pct: 72, peak2Val: 60 };
     const knee = gaitData.signals.kneeAngle;
-    const cycleLen = Math.round(gaitData.params.cycleTime * gaitData.sampleRate);
+    const cycleLen = firstStrideSamples(gaitData);
     const halfCycle = Math.floor(cycleLen / 2);
 
     // Peak 1: max in first half (loading response ~15%)
@@ -217,7 +217,7 @@ function KneeMotionResults({ onComplete }: { onComplete?: (score: number) => voi
         padding: '12px 16px', borderRadius: '10px', fontSize: '0.8125rem', lineHeight: 1.6,
         background: '#00d4aa10', borderLeft: '3px solid #00d4aa', color: 'var(--text2)',
       }}>
-        💡 <strong>The Double Peak:</strong> The knee has a unique double-flexion pattern. Peak 1 (~15°) during loading response absorbs heel-strike impact. Peak 2 (~60°) during swing provides foot clearance. Reduced Peak 2 suggests foot drop or quadriceps weakness.
+        💡 <strong>The Double Peak:</strong> The knee has a unique double-flexion pattern. Peak 1 (~15–20°) in loading response is controlled by the quadriceps as body weight is accepted. Peak 2 (~60°) in initial swing gives foot clearance. Reduced swing flexion is called stiff-knee gait; quadriceps weakness mainly reduces the loading-response peak.
       </div>
     </div>
   );
@@ -233,7 +233,7 @@ function KneePractice(): React.JSX.Element {
 
   useEffect(() => {
     const data = simulate({
-      height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
+      height_cm: 170, weight_kg: 70, sex: 'male', age: 25,
       distance_m: 15, speed_ms: speed, noise: 0.25, seed: 310,
     }, { speed_ms: speed });
     setGaitData(data);
@@ -285,7 +285,7 @@ function KneePredictions({ onComplete }: { onComplete?: (score: number) => void 
       question: 'How many flexion peaks does the knee have per gait cycle?',
       correctAnswer: 2, tolerance: 0, unit: 'peaks',
       formula: 'Peak 1: loading response (~15°), Peak 2: swing phase (~60°)',
-      hint: 'The knee flexes twice: once at heel-strike impact and once during swing.',
+      hint: 'The knee flexes twice: once as body weight is accepted after initial contact, and once during swing.',
     },
     {
       type: 'fillin', id: 'knee-pred-2',
@@ -297,10 +297,10 @@ function KneePredictions({ onComplete }: { onComplete?: (score: number) => void 
     {
       type: 'mc', id: 'knee-pred-3',
       question: 'The first flexion peak occurs during which phase?',
-      options: ['Heel Strike', 'Loading Response', 'Mid Stance', 'Push Off'],
+      options: ['Initial contact', 'Loading response', 'Mid-stance', 'Pre-swing'],
       correctIndex: 1,
-      explanation: 'The first flexion peak (~15°) occurs during loading response to absorb heel-strike impact forces.',
-      hint: 'This phase immediately follows heel contact and involves shock absorption.',
+      explanation: 'The first flexion peak (~15–20°) occurs in loading response, when the quadriceps control knee flexion as body weight is accepted.',
+      hint: 'This phase immediately follows initial contact, while weight is transferred onto the limb.',
     },
   ];
 
@@ -324,9 +324,9 @@ function E2KneeMotion(): React.JSX.Element {
           title="Knee Joint — The Double Peak"
           body={`The knee joint produces one of the most distinctive kinematic patterns in gait analysis: TWO flexion peaks per cycle. This surprises most students who expect a single sinusoidal pattern like the hip.
 
-The first flexion peak of approximately 15° occurs during loading response, immediately after heel strike. This controlled flexion absorbs the impact of the heel striking the ground — the knee acts as a shock absorber. The quadriceps eccentrically contract to control this flexion. Without it, the impact forces would transmit directly to the hip and spine.
+The first flexion peak of about 15–20° occurs in loading response, just after initial contact. The quadriceps contract eccentrically to control this flexion while body weight is accepted onto the limb, which helps absorb the shock of loading.
 
-The second, larger peak of approximately 60° occurs during swing phase. This flexion is essential for foot clearance — without sufficient knee flexion, the foot would drag on the ground (foot drop). The knee absorbs approximately 50% of the total impact energy at heel strike through this mechanism.`}
+The second, larger peak of about 60° occurs in initial swing. It shortens the limb so the foot clears the ground. Too little swing flexion is called stiff-knee gait (seen, for example, after stroke) and is often compensated by hip hiking or circumduction. Foot drop is a different problem: weakness of the ankle dorsiflexors.`}
 
         />
       ),
@@ -343,7 +343,7 @@ The second, larger peak of approximately 60° occurs during swing phase. This fl
       id: 'protocol', name: 'Protocol', xpReward: 20,
       component: (
         <ProtocolStep steps={[
-          { id: 'p1', title: 'Observe the Knee', description: 'Watch the animation and notice how the knee flexes twice per cycle: once briefly at heel strike and once deeply during swing.', icon: '🦵' },
+          { id: 'p1', title: 'Observe the Knee', description: 'Watch the animation and notice how the knee flexes twice per cycle: briefly in loading response and deeply in swing.', icon: '🦵' },
           { id: 'p2', title: 'Read the Signal', description: 'The teal line shows knee flexion angle. Look for TWO distinct peaks per gait cycle — a small one and a large one.', icon: '📊' },
           { id: 'p3', title: 'Understand the Why', description: 'Peak 1 at loading response = shock absorption. Peak 2 during swing = foot clearance. Different purposes, different magnitudes.', icon: '🧠' },
           { id: 'p4', title: 'Position the Markers', description: 'Use the two sliders to position markers at each flexion peak location (% of cycle). Lock them in when you are confident.', icon: '📍' },
@@ -364,7 +364,7 @@ The second, larger peak of approximately 60° occurs during swing phase. This fl
         <ReflectionStep questions={[
           { id: 'knee-ref-1', predictionKey: 'knee-pred-1', question: 'Number of knee flexion peaks', actualValue: '2', unit: 'peaks', explanation: 'The knee uniquely shows two flexion peaks: ~15° at loading response (shock absorption) and ~60° during swing (foot clearance).' },
           { id: 'knee-ref-2', predictionKey: 'knee-pred-2', question: 'Peak swing flexion', actualValue: '~60', unit: '°', explanation: 'Peak swing flexion ≈ 60° ensures adequate foot clearance. This is 4× larger than the first peak, reflecting its different biomechanical purpose.' },
-          { id: 'knee-ref-3', predictionKey: 'knee-pred-3', question: 'First peak phase', actualValue: 'Loading Response', unit: '', explanation: 'Loading response (0–10% of cycle) is when the knee eccentrically flexes ~15° to absorb heel-strike impact energy.' },
+          { id: 'knee-ref-3', predictionKey: 'knee-pred-3', question: 'First peak phase', actualValue: 'Loading response', unit: '', explanation: 'Loading response (about 2–12% of the cycle) is when the quadriceps eccentrically control ~15–20° of knee flexion as weight is accepted.' },
         ]} />
       ),
     },
@@ -373,8 +373,8 @@ The second, larger peak of approximately 60° occurs during swing phase. This fl
       component: (
         <SummaryStep
           experimentTitle="Knee Joint — The Double Peak"
-          keyFormula="Knee: Peak 1 ≈ 15° (loading, shock absorb) | Peak 2 ≈ 60° (swing, foot clearance)"
-          keyConcept="The knee shows a characteristic double-flexion pattern unique among lower limb joints. Peak 1 absorbs impact, Peak 2 provides clearance. Reduced Peak 2 = foot drop or quad weakness."
+          keyFormula="Knee: Peak 1 ≈ 15–20° (loading response, weight acceptance) | Peak 2 ≈ 60° (initial swing, foot clearance)"
+          keyConcept="The knee flexes twice per stride. Peak 1 controls weight acceptance; peak 2 provides foot clearance. Reduced swing flexion is stiff-knee gait; quadriceps weakness mainly reduces the loading-response peak."
           badgeId="joint-explorer"
           moduleId="m2" expId="knee-motion"
           nextExpPath="/experiment/m2/ankle-motion"

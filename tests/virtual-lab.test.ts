@@ -12,7 +12,7 @@ import { createMissionTrial, DEFAULT_DETECTOR, evaluateDetector, formatMissionCo
 import { demoStudyRows, exportDemoStudy } from '../src/engine/studyDemo';
 import { labReport } from '../src/engine/labReport';
 
-const subject = { height_cm: 170, weight_kg: 70, gender: 'male' as const, age: 25, distance_m: 10, seed: 42, noise: 0 };
+const subject = { height_cm: 170, weight_kg: 70, sex: 'male' as const, age: 25, distance_m: 10, seed: 42, noise: 0 };
 
 test('step length, cadence, duration, and waveform use a single time base', () => {
   const data = generateGaitData({ ...subject, pathology: 'parkinsonian', speed_ms: 1.2 });

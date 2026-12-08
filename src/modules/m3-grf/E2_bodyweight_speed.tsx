@@ -12,7 +12,9 @@ import SummaryStep from '../../steps/SummaryStep';
 import QuizEngine, { type QuizQuestion } from '../../components/QuizEngine';
 import GaitCanvas from '../../components/GaitCanvas';
 import SignalPlot, { type SignalChannel } from '../../components/SignalPlot';
-import { type GaitData } from '../../engine/syntheticGait';
+import { type GaitData, firstStrideSamples, walkSpeedLimit } from '../../engine/syntheticGait';
+
+const MAX_WALK_SPEED = Math.floor(walkSpeedLimit(170) * 10) / 10;
 
 /* ═══════════════════════════════════════════════════════
    Experiment 2 — How Weight and Speed Affect GRF
@@ -45,7 +47,7 @@ function BWSpeedResults({ onComplete }: { onComplete?: (score: number) => void }
 
   const gaitData: GaitData = useMemo(() => {
     return simulate({
-      height_cm: 170, weight_kg: weight, gender: 'male', age: 25,
+      height_cm: 170, weight_kg: weight, sex: 'male', age: 25,
       distance_m: 10, speed_ms: speed, noise: 0.1, seed: 700,
     }, { weight_kg: weight, speed_ms: speed });
   }, [simulate, weight, speed]);
@@ -58,7 +60,7 @@ function BWSpeedResults({ onComplete }: { onComplete?: (score: number) => void }
   }, [gaitData.nSamples]);
 
   const peakGRF = useMemo(() => {
-    const cycleLen = Math.round(gaitData.params.cycleTime * gaitData.sampleRate);
+    const cycleLen = firstStrideSamples(gaitData);
     let max = 0;
     for (let i = 0; i < Math.min(cycleLen, gaitData.signals.grfVertical.length); i++) {
       if (gaitData.signals.grfVertical[i] > max) max = gaitData.signals.grfVertical[i];
@@ -115,7 +117,7 @@ function BWSpeedResults({ onComplete }: { onComplete?: (score: number) => void }
         </label>
         <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.75rem', color: 'var(--text2)', fontWeight: 600 }}>
           Speed: <strong style={{ color: '#4f8cff', fontFamily: 'var(--mono)', fontSize: '1rem' }}>{speed.toFixed(1)} m/s</strong>
-          <input type="range" min={0.5} max={2.5} step={0.1} value={speed}
+          <input type="range" min={0.5} max={MAX_WALK_SPEED} step={0.1} value={speed}
             onChange={(e) => { setSpeed(Number(e.target.value)); setRevealed(false); }}
             style={{ accentColor: '#4f8cff' }} />
           <span style={{ fontSize: '0.5625rem', color: 'var(--text3)' }}>{speed >= 2.0 ? 'Fast walking' : speed >= 1.4 ? 'Normal' : 'Slow'}</span>
@@ -240,7 +242,7 @@ function BWSpeedPractice(): React.JSX.Element {
   const [weight, setWeight] = useState<number>(80);
   const [speed, setSpeed] = useState<number>(1.5);
   const gaitData = useMemo(() => simulate({
-    height_cm: 175, weight_kg: weight, gender: 'male', age: 35,
+    height_cm: 175, weight_kg: weight, sex: 'male', age: 35,
     distance_m: 10, speed_ms: speed, noise: 0.2, seed: 710,
   }, { weight_kg: weight, speed_ms: speed }), [simulate, weight, speed]);
   const [currentSample, setCurrentSample] = useState<number>(0);
@@ -265,7 +267,7 @@ function BWSpeedPractice(): React.JSX.Element {
         </label>
         <label style={{ fontSize: '0.75rem', color: 'var(--text2)' }}>
           Speed: {speed.toFixed(1)} m/s
-          <input type="range" min={0.5} max={2.5} step={0.1} value={speed} onChange={(e) => setSpeed(Number(e.target.value))} style={{ width: '100%', accentColor: '#4f8cff' }} />
+          <input type="range" min={0.5} max={MAX_WALK_SPEED} step={0.1} value={speed} onChange={(e) => setSpeed(Number(e.target.value))} style={{ width: '100%', accentColor: '#4f8cff' }} />
         </label>
       </div>
       <SignalPlot channels={channels} sampleRate={100} windowSeconds={3} currentSample={currentSample} height={160} />
@@ -286,19 +288,19 @@ function BWSpeedPredictions({ onComplete }: { onComplete?: (score: number) => vo
     },
     {
       type: 'mc', id: 'bw-pred-2',
-      question: 'What happens to the simulated peak GRF as walking speed increases at fixed mass?',
-      options: ['Increase', 'Decrease', 'Stay the same', 'Depends on weight'],
+      question: 'As walking speed increases at fixed body mass, what happens to the first vertical force peak and the mid-stance valley?',
+      options: ['Peak rises and valley deepens', 'Both rise', 'Both fall', 'Neither changes'],
       correctIndex: 0,
-      explanation: 'The simulator increases its vertical force scale with speed.',
-      hint: 'Consider how the displayed force curve responds to speed in this model.',
+      explanation: 'Faster walking means larger vertical accelerations of the centre of mass: it is decelerated harder in loading response and falls faster over the stance leg. The peaks rise above body weight and the valley drops further below it, while the stride average stays at body weight.',
+      hint: 'The average over a stride must stay equal to body weight.',
     },
     {
       type: 'mc', id: 'bw-pred-3',
-      question: 'Which example has greater peak force in this model: 90 kg at 0.8 m/s or 70 kg at 2.0 m/s?',
-      options: ['90 kg slow walker', '70 kg fast walker', 'About equal', 'Cannot determine'],
+      question: 'A 90 kg person walks at 0.8 m/s and a 70 kg person at 1.8 m/s. Which statement is true?',
+      options: ['The 90 kg walker has the larger peak in newtons; the 70 kg walker has the larger peak in % body weight', 'The 70 kg walker has the larger peak in both units', 'The 90 kg walker has the larger peak in both units', 'The peaks are equal in both units'],
       correctIndex: 0,
-      explanation: 'For these settings, the simulator’s mass and speed factors together give the heavier example a slightly higher peak.',
-      hint: 'Both mass and speed contribute. The model scales the force curve by mass × [1 + 0.16 × (speed − 1.2)] in this range.',
+      explanation: 'About 950 N (≈1.07 BW) for the slow heavier walker versus about 890 N (≈1.30 BW) for the fast lighter walker. Absolute force follows body weight; normalised force follows speed.',
+      hint: 'Compare absolute force (N) and force normalised to body weight separately.',
     },
   ];
 
@@ -322,9 +324,9 @@ function E2BodyweightSpeed(): React.JSX.Element {
           title="How Weight and Speed Affect GRF"
           body={`Ground reaction forces scale with two primary factors: body mass and walking speed. Understanding this relationship is fundamental for clinical assessment, rehabilitation planning, and injury prevention.
 
-At a fixed speed, this model scales the vertical force curve in proportion to body mass. A normalized result divides the measured force by body weight in newtons.
+At a fixed speed the force pattern expressed in multiples of body weight is about the same for light and heavy people, so force in newtons scales with body mass. Dividing by body weight (normalising) removes that effect so people can be compared.
 
-Walking speed also increases GRF, primarily through higher impact velocities at heel strike and greater propulsive demands at push-off. In this example a speed factor scales the force peaks. These model outputs illustrate changes, with measured forces varying across people and conditions.`}
+Speed changes the shape. Faster walking needs larger vertical accelerations of the centre of mass: the first and second peaks rise above body weight and the mid-stance valley drops further below it. Averaged over a stride, the summed force of both feet still equals body weight. Loading rate, the slope of the first rise, also increases with speed.`}
 
 
         />
@@ -343,7 +345,7 @@ Walking speed also increases GRF, primarily through higher impact velocities at 
       component: (
         <ProtocolStep steps={[
           { id: 'p1', title: 'Set Body Weight', description: 'Use the weight slider (40–120 kg). Before revealing the GRF, predict the peak force in Newtons and as % body weight.', icon: '⚖️' },
-          { id: 'p2', title: 'Set Speed', description: 'Use the speed slider (0.5–2.5 m/s). Watch how the GRF curve shape and amplitude change with walking speed.', icon: '🏃' },
+          { id: 'p2', title: 'Set Speed', description: `Use the speed slider (0.5–${MAX_WALK_SPEED.toFixed(1)} m/s). Watch the peaks rise and the valley deepen as walking speed increases.`, icon: '🏃' },
           { id: 'p3', title: 'Estimate force and loading rate', description: 'Estimate peak force from the trace and normalize it by weight. Loading rate is the slope between 20% and 80% of the first loading peak. Compare at least three distinct settings.', icon: '📝' },
           { id: 'p4', title: 'Record 3 Conditions', description: 'You must record data at 3 different weight/speed combinations to complete this step. Compare your predictions to actuals.', icon: '📋' },
         ]} />
@@ -361,9 +363,9 @@ Walking speed also increases GRF, primarily through higher impact velocities at 
       id: 'reflection', name: 'Reflection', xpReward: 20,
       component: (
         <ReflectionStep questions={[
-          { id: 'bw-ref-1', predictionKey: 'bw-pred-1', question: 'GRF increase with 20% more weight', actualValue: '~20', unit: '%', explanation: 'At constant speed, the model multiplies force by mass, so a 20% mass increase scales peak force by the same amount.' },
-          { id: 'bw-ref-2', predictionKey: 'bw-pred-2', question: 'Speed effect on GRF', actualValue: 'Increases', unit: '', explanation: 'The simulator’s speed multiplier scales the vertical force curve.' },
-          { id: 'bw-ref-3', predictionKey: 'bw-pred-3', question: 'Heavier slow vs lighter fast', actualValue: '90 kg slow walker', unit: '', explanation: 'For these settings, mass × speed factor is about 84.2 kg versus 79.0 kg. The model applies the same gravity and reference force curve to both.' },
+          { id: 'bw-ref-1', predictionKey: 'bw-pred-1', question: 'GRF increase with 20% more weight', actualValue: '~20', unit: '%', explanation: 'At the same speed the pattern in % body weight is unchanged, so a 20% heavier person produces about 20% more force in newtons.' },
+          { id: 'bw-ref-2', predictionKey: 'bw-pred-2', question: 'Speed effect on GRF', actualValue: 'Peak rises and valley deepens', unit: '', explanation: 'Larger vertical accelerations of the centre of mass at higher speed push the peaks above, and the valley below, body weight.' },
+          { id: 'bw-ref-3', predictionKey: 'bw-pred-3', question: 'Heavier slow vs lighter fast', actualValue: 'Heavier walker in N, faster walker in % BW', unit: '', explanation: 'About 950 N (1.07 BW) versus about 890 N (1.30 BW): normalising by body weight separates the effect of speed from the effect of mass.' },
         ]} />
       ),
     },

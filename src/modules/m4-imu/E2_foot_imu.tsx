@@ -1,5 +1,6 @@
 // src/modules/m4-imu/E2_foot_imu.tsx
 import React, { useState, useEffect, useMemo } from 'react';
+import { firstStrideSamples } from '../../engine/syntheticGait';
 import { extremeIndex } from '../../engine/gaitPhysics';
 import { useLabSimulation } from '../../hooks/useLabSimulation';
 import ExperimentShell, { type StepConfig } from '../../components/ExperimentShell';
@@ -24,9 +25,9 @@ import SignalPlot, { type SignalChannel } from '../../components/SignalPlot';
 function FootIMUResults({ onComplete }: { onComplete?: (score: number) => void }): React.JSX.Element {
   const simulate = useLabSimulation();
   const data = useMemo(() => simulate({
-    height_cm: 170, weight_kg: 70, gender: 'male', age: 25, distance_m: 12, seed: 720,
+    height_cm: 170, weight_kg: 70, sex: 'male', age: 25, distance_m: 12, seed: 720,
   }, { segment: 'foot' }), [simulate]);
-  const count = Math.round(data.params.cycleTime * data.sampleRate);
+  const count = firstStrideSamples(data);
   const toeOff = Math.round(count * data.params.stanceRatio);
   const targets = [
     { label: 'Vertical acceleration peak near initial contact', sample: extremeIndex(data.signals.accZ, 0, Math.max(2, Math.round(toeOff * .15)), 'max') },
@@ -74,7 +75,7 @@ function FootIMUResults({ onComplete }: { onComplete?: (score: number) => void }
 function FootIMUPractice(): React.JSX.Element {
   const simulate = useLabSimulation();
   const gaitData = useMemo(() => simulate({
-    height_cm: 168, weight_kg: 65, gender: 'female', age: 30,
+    height_cm: 168, weight_kg: 65, sex: 'female', age: 30,
     distance_m: 10, speed_ms: 0.9 + Math.random() * 0.8, noise: 0.4, seed: 730,
   }, { speed_ms: 0.9 + Math.random() * 0.8 }), [simulate]);
   const [currentSample, setCurrentSample] = useState(0);

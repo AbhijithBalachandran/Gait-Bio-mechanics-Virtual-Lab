@@ -24,7 +24,7 @@ import { complementaryFilter, addSensorNoise } from '../../engine/imuSimulator';
 function useFusionSignals(alpha: number) {
   const simulate = useLabSimulation();
   const inputs = useMemo(() => {
-    const base = simulate({ height_cm: 170, weight_kg: 70, gender: 'male', age: 25, distance_m: 12 }, { noise: 0 });
+    const base = simulate({ height_cm: 170, weight_kg: 70, sex: 'male', age: 25, distance_m: 12 }, { noise: 0 });
     const sampleRate = base.sampleRate;
     const reference = base.signals.hipAngle.slice(0, 8 * sampleRate).map((hip, i) => hip - base.signals.kneeAngle[i]);
     const accelAngle = addSensorNoise(reference, 8, 444);
@@ -104,7 +104,7 @@ function FusionPredictions({ onComplete }: { onComplete?: (score: number) => voi
       question: 'Gyroscope drift over time is primarily caused by?',
       options: ['Measurement noise', 'Integration error', 'Temperature changes', 'Battery drain'],
       correctIndex: 1,
-      explanation: 'Integrating angular velocity to get angle accumulates small errors with every sample. Even tiny noise in the gyro rate adds up over time, causing the angle estimate to drift away from reality.',
+      explanation: 'Integrating angular velocity to get angle accumulates every error in the rate. A constant bias grows into an angle error proportional to time (linear drift), while random noise grows more slowly, as a random walk proportional to √time.',
       hint: 'When you add up (integrate) small errors repeatedly, what happens to the total error?',
     },
     {
@@ -195,8 +195,8 @@ The Kalman filter is the more advanced alternative — it uses a full probabilit
       component: (
         <SummaryStep
           experimentTitle="Sensor Fusion — Complementary Filter"
-          keyFormula="angle = α×(angle + gyro×dt) + (1-α)×accel_angle"
-          keyConcept="The filter combines short-term gyro changes with an accelerometer reference. The best weight depends on sample rate, bias, noise, and motion."
+          keyFormula="angle = α×(angle + gyro×Δt) + (1−α)×accel_angle · time constant τ = α·Δt/(1−α) (≈0.49 s for α = 0.98 at 100 Hz)"
+          keyConcept="The filter trusts the gyro for changes faster than τ and the accelerometer tilt for slower drift. The same α gives a different τ at a different sample rate, so report τ, not just α."
           badgeId="fusion-engineer"
           moduleId="m4"
           expId="sensor-fusion"

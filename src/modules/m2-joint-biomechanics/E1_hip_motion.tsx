@@ -11,7 +11,7 @@ import SummaryStep from '../../steps/SummaryStep';
 import QuizEngine, { type QuizQuestion } from '../../components/QuizEngine';
 import GaitCanvas from '../../components/GaitCanvas';
 import SignalPlot, { type SignalChannel } from '../../components/SignalPlot';
-import { type GaitData } from '../../engine/syntheticGait';
+import { type GaitData, firstStrideSamples } from '../../engine/syntheticGait';
 import { motion } from 'framer-motion';
 
 /* ═══════════════════════════════════════════════════════
@@ -41,7 +41,7 @@ function HipMotionResults({ onComplete }: { onComplete?: (score: number) => void
 
   useEffect(() => {
     const data = simulate({
-      height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
+      height_cm: 170, weight_kg: 70, sex: 'male', age: 25,
       distance_m: 10, speed_ms: 1.2, noise: 0.1, seed: 200,
     });
     setGaitData(data);
@@ -51,7 +51,7 @@ function HipMotionResults({ onComplete }: { onComplete?: (score: number) => void
   const actualPeaks = useMemo(() => {
     if (!gaitData) return { flexIdx: 0, flexVal: 0, extIdx: 0, extVal: 0 };
     const hip = gaitData.signals.hipAngle;
-    const cycleLen = Math.round(gaitData.params.cycleTime * gaitData.sampleRate);
+    const cycleLen = firstStrideSamples(gaitData);
     let maxVal = -Infinity, maxIdx = 0;
     let minVal = Infinity, minIdx = 0;
     for (let i = 0; i < Math.min(cycleLen, hip.length); i++) {
@@ -84,7 +84,7 @@ function HipMotionResults({ onComplete }: { onComplete?: (score: number) => void
     else setMarkMode(null);
   }, [gaitData, markMode, currentSample, actualPeaks, submitted]);
 
-  const cycleSamples = gaitData ? Math.round(gaitData.params.cycleTime * gaitData.sampleRate) : 1;
+  const cycleSamples = gaitData ? firstStrideSamples(gaitData) : 1;
   const timingError = marks.length ? marks.reduce((sum, mark) => {
     const separation = Math.abs(mark.sampleIdx - mark.actualIdx);
     return sum + 100 * Math.min(separation, cycleSamples - separation) / cycleSamples;
@@ -107,7 +107,7 @@ function HipMotionResults({ onComplete }: { onComplete?: (score: number) => void
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       {gaitData && <label>First stride cursor
-        <input type="range" min={0} max={Math.round(gaitData.params.cycleTime * gaitData.sampleRate) - 1} value={currentSample} onChange={(event) => setCurrentSample(Number(event.target.value))} />
+        <input type="range" min={0} max={firstStrideSamples(gaitData) - 1} value={currentSample} onChange={(event) => setCurrentSample(Number(event.target.value))} />
       </label>}
       {/* Mode indicator */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
@@ -218,7 +218,7 @@ function HipMotionResults({ onComplete }: { onComplete?: (score: number) => void
         padding: '12px 16px', borderRadius: '10px', fontSize: '0.8125rem', lineHeight: 1.6,
         background: '#4f8cff10', borderLeft: '3px solid #4f8cff', color: 'var(--text2)',
       }}>
-        💡 <strong>Reference:</strong> Hip angle follows a roughly sinusoidal pattern. Peak flexion (~30°) occurs near toe-off as the limb swings forward. Peak extension (~−10°) occurs during terminal stance as the body passes over the supporting foot.
+        💡 <strong>Reference:</strong> The hip is about 30° flexed at initial contact and extends through stance to its peak extension (about −10 to −15°) in terminal stance, near 50% of the cycle. It flexes through swing and reaches peak flexion (about 30–35°) in late swing, near 85% of the cycle, as the limb reaches forward for the next contact.
       </div>
     </div>
   );
@@ -234,7 +234,7 @@ function HipMotionPractice(): React.JSX.Element {
 
   useEffect(() => {
     const data = simulate({
-      height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
+      height_cm: 170, weight_kg: 70, sex: 'male', age: 25,
       distance_m: 15, speed_ms: speed, noise: 0.25, seed: 210,
     }, { speed_ms: speed });
     setGaitData(data);
@@ -289,24 +289,24 @@ function HipPredictions({ onComplete }: { onComplete?: (score: number) => void }
     {
       type: 'fillin', id: 'hip-pred-1',
       question: 'What is the peak hip flexion angle (degrees) during normal gait?',
-      correctAnswer: 30, tolerance: 5, unit: '°',
-      formula: 'Peak hip flexion ≈ 30° occurs near toe-off/initial swing',
-      hint: 'The hip reaches its maximum flexion as it swings the limb forward.',
+      correctAnswer: 30, tolerance: 15, unit: '°',
+      formula: 'Peak hip flexion ≈ 30–35° in late swing (~85% of the cycle)',
+      hint: 'The hip reaches its maximum flexion as the limb reaches forward at the end of swing.',
     },
     {
       type: 'mc', id: 'hip-pred-2',
-      question: 'At heel strike, is the hip in flexion, extension, neutral, or rotation?',
-      options: ['Flexion', 'Extension', 'Neutral (transitioning to extension)', 'Rotation'],
-      correctIndex: 2,
-      explanation: 'At heel strike the hip is near neutral (~0°) and begins extending as the body advances over the stance limb.',
-      hint: 'The hip has just finished its forward swing and is about to support body weight.',
+      question: 'At initial contact, is the hip in flexion, extension, neutral, or rotation?',
+      options: ['Flexion (about 30°)', 'Extension', 'Neutral (0°)', 'Rotation'],
+      correctIndex: 0,
+      explanation: 'At initial contact the hip is about 30° flexed: the limb has just reached forward in terminal swing. It extends through stance as the body advances over the foot.',
+      hint: 'Picture the leading leg reaching forward at the moment the heel touches the ground.',
     },
     {
       type: 'fillin', id: 'hip-pred-3',
       question: 'Total hip range of motion during normal walking (degrees)?',
-      correctAnswer: 40, tolerance: 5, unit: '°',
-      formula: 'Hip ROM ≈ 40° (from ~30° flexion to ~10° extension)',
-      hint: 'ROM = peak flexion − peak extension = 30° − (−10°) = 40°.',
+      correctAnswer: 45, tolerance: 15, unit: '°',
+      formula: 'Hip ROM ≈ 40–48° (from ~30–35° flexion to ~10–15° extension)',
+      hint: 'ROM = peak flexion − peak extension, for example 32° − (−14°).',
     },
   ];
 
@@ -330,9 +330,9 @@ function E1HipMotion(): React.JSX.Element {
       component: (
         <ContextStep
           title="Hip Joint Motion During Gait"
-          body={`The hip joint is the powerhouse of human gait. Hip flexion and extension drive forward progression by controlling the pendulum-like swing of the lower limb. During walking, the hip oscillates through approximately 40° of sagittal plane motion.
+          body={`The hip moves through about 40–45° in the sagittal plane during walking. It is about 30° flexed at initial contact, extends through stance to about 10–15° of extension in terminal stance, then flexes through swing to its peak of about 30–35° in late swing as the limb reaches forward.
 
-Peak hip flexion of about 30° occurs near toe-off and initial swing phase, as the limb swings forward. The hip then extends through mid-stance and terminal stance, reaching approximately 10° of extension as the body passes over the supporting foot. The hip extensors (gluteus maximus, hamstrings) are the largest muscles in the body and generate approximately 40% of the total mechanical energy during gait.
+The hip extensors stabilise the trunk and help propel the body in early stance, and the hip flexors pull the limb into swing around toe-off. At normal walking speed the largest single burst of positive joint power comes from the ankle plantarflexors at push-off, with the hip contributing the next largest share.
 
 The hip abductor muscles (gluteus medius) are critical for frontal plane stability — they prevent the pelvis from dropping on the swing side. This is why hip abductor weakness produces a characteristic Trendelenburg gait pattern with lateral trunk lean.`}
 
@@ -354,7 +354,7 @@ The hip abductor muscles (gluteus medius) are critical for frontal plane stabili
         <ProtocolStep steps={[
           { id: 'p1', title: 'Observe Hip Motion', description: 'Watch the stick figure animation. Focus on the thigh segment — see how it swings forward (flexion) and backward (extension) each cycle.', icon: '👁️' },
           { id: 'p2', title: 'Read the Signal', description: 'The blue line shows hip angle in degrees. Positive values = flexion, negative = extension. Identify the highest and lowest points.', icon: '📊' },
-          { id: 'p3', title: 'Note the Pattern', description: 'The hip angle follows a sinusoidal pattern. One full oscillation equals one gait cycle. Peak flexion occurs near swing initiation.', icon: '🔄' },
+          { id: 'p3', title: 'Note the Pattern', description: 'The hip angle completes one oscillation per gait cycle. Peak extension falls in terminal stance and peak flexion in late swing.', icon: '🔄' },
           { id: 'p4', title: 'Mark the Peaks', description: 'In Results, click on the signal to mark peak flexion (highest point) first, then peak extension (lowest point). The score is based on the marker’s cycle position. Angle differences are shown for comparison.', icon: '🎯' },
         ]} />
       ),
@@ -371,9 +371,9 @@ The hip abductor muscles (gluteus medius) are critical for frontal plane stabili
       id: 'reflection', name: 'Reflection', xpReward: 20,
       component: (
         <ReflectionStep questions={[
-          { id: 'hip-ref-1', predictionKey: 'hip-pred-1', question: 'Peak hip flexion angle', actualValue: '~30', unit: '°', explanation: 'Peak hip flexion is approximately 30° and occurs during initial swing phase as the limb accelerates forward.' },
-          { id: 'hip-ref-2', predictionKey: 'hip-pred-2', question: 'Hip position at heel strike', actualValue: 'Neutral→Ext', unit: '', explanation: 'At heel strike the hip is near neutral (0°) and immediately begins extending as the body advances over the stance limb.' },
-          { id: 'hip-ref-3', predictionKey: 'hip-pred-3', question: 'Hip ROM during gait', actualValue: '~40', unit: '°', explanation: 'Hip ROM = peak flexion − peak extension = 30° − (−10°) = 40°. This is fairly consistent across healthy adults.' },
+          { id: 'hip-ref-1', predictionKey: 'hip-pred-1', question: 'Peak hip flexion angle', actualValue: '~30', unit: '°', explanation: 'Peak hip flexion is about 30–35° and occurs in late swing (about 85% of the cycle) as the limb reaches forward for the next contact.' },
+          { id: 'hip-ref-2', predictionKey: 'hip-pred-2', question: 'Hip position at initial contact', actualValue: 'Flexion (~30°)', unit: '', explanation: 'At initial contact the hip is about 30° flexed and begins extending as the body advances over the stance limb.' },
+          { id: 'hip-ref-3', predictionKey: 'hip-pred-3', question: 'Hip ROM during gait', actualValue: '~45', unit: '°', explanation: 'Hip ROM = peak flexion − peak extension, about 32° − (−14°) ≈ 46° in this trace. Reported values in healthy adults are typically 40–48°.' },
         ]} />
       ),
     },
@@ -382,8 +382,8 @@ The hip abductor muscles (gluteus medius) are critical for frontal plane stabili
       component: (
         <SummaryStep
           experimentTitle="Hip Joint Motion During Gait"
-          keyFormula="Hip ROM ≈ 40° | Peak Flex ≈ 30° (swing) | Peak Ext ≈ −10° (terminal stance)"
-          keyConcept="The hip oscillates sinusoidally through ~40° during gait. Hip extensors generate 40% of walking energy. Flexor weakness causes posterior trunk lean; abductor weakness causes Trendelenburg gait."
+          keyFormula="Hip ROM ≈ 40–48° | ~30° flexion at initial contact | Peak extension ≈ −10 to −15° (terminal stance) | Peak flexion ≈ 30–35° (late swing)"
+          keyConcept="The hip is flexed at initial contact, extends through stance and flexes through swing. Hip extensor weakness can cause a backward trunk lean in early stance; abductor weakness causes a Trendelenburg pattern."
           moduleId="m2" expId="hip-motion"
           nextExpPath="/experiment/m2/knee-motion"
         />

@@ -4,7 +4,7 @@ import SummaryCard from '../../components/SummaryCard';
 import PredictionsStep from '../../steps/PredictionsStep';
 import { getGaitParameters } from '../../engine/syntheticGait';
 
-const SUBJECT = { height_cm: 170, weight_kg: 70, gender: 'other' as const, age: 25, distance_m: 5 };
+const SUBJECT = { height_cm: 170, weight_kg: 70, sex: 'other' as const, age: 25, distance_m: 5 };
 const ENVIRONMENTS = [
   { name: 'Earth', gravity: 9.81, unloaded: 0 },
   { name: 'Mars', gravity: 3.71, unloaded: 0 },

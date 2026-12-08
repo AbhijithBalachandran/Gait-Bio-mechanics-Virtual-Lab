@@ -297,9 +297,9 @@ function IMUPredictions({ onComplete }: { onComplete?: (score: number) => void }
     {
       type: 'mc', id: 'imu-pred-1',
       question: 'An accelerometer measures which physical quantity?',
-      options: ['Velocity', 'Acceleration', 'Position', 'Angle'],
+      options: ['Velocity', 'Specific force (acceleration minus gravity)', 'Position', 'Angle'],
       correctIndex: 1,
-      explanation: 'Accelerometers measure linear acceleration in m/s². At rest they detect 9.81 m/s² due to Earth\'s gravity.',
+      explanation: 'An accelerometer measures specific force: its acceleration minus gravitational acceleration, f = a − g, in m/s². Resting on a table it reads +9.81 m/s² upward (the support force); in free fall it reads zero.',
       hint: 'Think Newton\'s 2nd law — F = ma. This sensor detects the "a".',
     },
     {
@@ -316,6 +316,14 @@ function IMUPredictions({ onComplete }: { onComplete?: (score: number) => void }
       correctAnswer: 6, tolerance: 0, unit: 'axes',
       formula: '3 accelerometer axes (AccX/Y/Z) + 3 gyroscope axes (GyroX/Y/Z) = 6 DOF',
       hint: 'Count the accelerometer axes, then add the gyroscope axes.',
+    },
+    {
+      type: 'mc', id: 'imu-pred-4',
+      question: 'An IMU is dropped and falls freely. What does its vertical accelerometer axis read during the fall?',
+      options: ['+9.81 m/s²', '0 m/s²', '−9.81 m/s²', '+19.6 m/s²'],
+      correctIndex: 1,
+      explanation: 'In free fall the sensor accelerates at exactly g, so the specific force a − g is zero. The 9.81 m/s² seen at rest is the support force, not gravity itself.',
+      hint: 'Nothing pushes on the proof mass inside a freely falling sensor.',
     },
   ];
   return (
@@ -338,7 +346,7 @@ function E1IMUPrinciples(): React.JSX.Element {
           title="How IMU Sensors Work"
           body={`An Inertial Measurement Unit (IMU) is a miniaturized electronic device that measures motion and orientation in 3D space. The two core sensors inside every IMU are the accelerometer and gyroscope.
 
-The accelerometer measures linear acceleration along three orthogonal axes (X, Y, Z) in m/s². A stationary leveled accelerometer measures about 9.81 m/s² along its vertical axis. Rotating it redistributes that fixed vector across its axes. Tilt the sensor and gravity projects onto different axes, enabling you to compute tilt angles. The gyroscope measures angular velocity (rate of rotation) around each axis in °/s. It tells you how fast the sensor is spinning, but not the absolute angle.
+The accelerometer measures specific force along three orthogonal axes (X, Y, Z) in m/s²: its own acceleration minus gravitational acceleration, f = a − g, expressed in the sensor's axes. A stationary level accelerometer therefore reads about +9.81 m/s² upward on its vertical axis, the support force that stops it falling; in free fall it reads zero, and on the Moon at rest it reads 1.62 m/s². Rotating a still sensor redistributes that 1 g reading across its axes, which is how tilt is estimated. During walking, the segment's own acceleration adds to the gravity component, so tilt from an accelerometer is only reliable when the segment is nearly still. The gyroscope measures angular velocity (rate of rotation) around each axis in °/s. It tells you how fast the sensor is spinning, but not the absolute angle.
 
 Modern gait IMUs like the BNO055 used in Kinetrax devices combine both sensors plus a magnetometer into a single chip — 6 or 9 degrees of freedom (DOF). They use MEMS (Micro-Electro-Mechanical Systems) technology: a tiny proof mass suspended inside a silicon chip deflects when accelerated, changing capacitance. The chip converts that to a voltage, then to a digital number at 100–1000 Hz.`}
 
@@ -356,9 +364,9 @@ Modern gait IMUs like the BNO055 used in Kinetrax devices combine both sensors p
       component: (
         <ProtocolStep steps={[
           { id: 'p1', title: 'Drag the 3D IMU Cube', description: 'Use your mouse to click and drag the 3D BNO055 cube. Rotate it in different directions. Watch how AccX, AccY, AccZ respond differently depending on which way you tilt.', icon: '🖱️' },
-          { id: 'p2', title: 'Tilt Forward — Find AccX', description: 'Tilt the sensor so the top faces away from you (forward tilt). Gravity projects onto the X axis. AccX should increase toward ±9.81. This is what happens when a foot-mounted IMU tilts during heel strike.', icon: '⬆️' },
+          { id: 'p2', title: 'Tilt Forward — Find AccX', description: 'Tilt the sensor so the top faces away from you (forward tilt). The 1 g reading projects onto the X axis. AccX moves toward ±9.81. A foot-mounted IMU tilts the same way as the foot pitches up before initial contact.', icon: '⬆️' },
           { id: 'p3', title: 'Tilt Sideways — Find AccY', description: 'Now tilt it left or right. AccY will respond. This lateral tilt axis is important for detecting mediolateral trunk lean in pathological gait.', icon: '↔️' },
-          { id: 'p4', title: 'Identify All Three — Then Answer', description: 'When flat and upright, AccZ reads ~9.81 m/s² (gravity acts straight down). Answer the 3 axis questions based on your hands-on exploration.', icon: '🎯' },
+          { id: 'p4', title: 'Identify All Three — Then Answer', description: 'When flat and still, AccZ reads ~+9.81 m/s²: the table pushes the sensor up against gravity. Answer the 3 axis questions based on your hands-on exploration.', icon: '🎯' },
         ]} />
       ),
     },
@@ -374,7 +382,7 @@ Modern gait IMUs like the BNO055 used in Kinetrax devices combine both sensors p
       id: 'reflection', name: 'Reflection', xpReward: 20,
       component: (
         <ReflectionStep questions={[
-          { id: 'r1', predictionKey: 'imu-pred-1', question: 'What does an accelerometer measure?', actualValue: 'Acceleration (m/s²)', unit: '', explanation: 'Accelerometers measure linear acceleration. At rest, they detect 9.81 m/s² along the vertical axis due to gravity.' },
+          { id: 'r1', predictionKey: 'imu-pred-1', question: 'What does an accelerometer measure?', actualValue: 'Specific force (m/s²)', unit: '', explanation: 'Accelerometers measure specific force, f = a − g. At rest they read +9.81 m/s² along the vertical axis; in free fall they read zero.' },
           { id: 'r2', predictionKey: 'imu-pred-2', question: 'What does a gyroscope measure?', actualValue: 'Angular velocity (°/s)', unit: '', explanation: 'Gyroscopes measure the rate of rotation around each axis in °/s. They do not measure absolute angle — that requires integration.' },
           { id: 'r3', predictionKey: 'imu-pred-3', question: 'How many axes in a 6-DOF IMU?', actualValue: '6', unit: 'axes', explanation: '3 accelerometer axes + 3 gyroscope axes = 6 degrees of freedom. 9-DOF IMUs add 3 magnetometer axes.' },
         ]} />
@@ -385,8 +393,8 @@ Modern gait IMUs like the BNO055 used in Kinetrax devices combine both sensors p
       component: (
         <SummaryStep
           experimentTitle="How IMU Sensors Work"
-          keyFormula="AccZ = 9.81 m/s² (vertical/gravity) | AccX = forward | AccY = lateral | Gyro = rotation rate (°/s)"
-          keyConcept="A 6-DOF IMU combines a 3-axis accelerometer (measures gravity + linear acceleration in m/s²) and a 3-axis gyroscope (measures angular velocity in °/s). Sensor range, sample rate, and mounting affect gait measurements."
+          keyFormula="Accelerometer: f = a − g (reads +9.81 m/s² at rest, 0 in free fall) | Gyroscope: angular velocity ω (°/s)"
+          keyConcept="A 6-DOF IMU combines a 3-axis accelerometer (specific force, m/s²) and a 3-axis gyroscope (angular velocity, °/s). Tilt from the accelerometer works only when the segment is nearly still; sensor range, sample rate and mounting affect gait measurements."
           badgeId="sensor-novice"
           moduleId="m4"
           expId="imu-principles"

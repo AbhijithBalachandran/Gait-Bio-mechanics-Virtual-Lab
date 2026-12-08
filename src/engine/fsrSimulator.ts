@@ -1,232 +1,137 @@
 // src/engine/fsrSimulator.ts
+//
+// Force-sensitive resistor (FSR) measurement chain and insole event detection.
+// Electrical model: conductance rises roughly in proportion to applied force above a small
+// actuation force (Interlink FSR integration guide), read through a voltage divider and an ADC.
 
-import type { GaitInput } from './syntheticGait';
+export interface FsrCircuit {
+  /** Resistance with no load (Ω). */
+  openResistance: number;
+  /** Lowest resistance at saturation (Ω). */
+  minResistance: number;
+  /** Conductance gain: resistance = openResistance / (1 + gain · force). */
+  gainPerNewton: number;
+  /** Fixed divider resistor (Ω); output is measured across it. */
+  fixedResistor: number;
+  /** Supply voltage (V). */
+  supply: number;
+  /** ADC resolution (bits). */
+  adcBits: number;
+}
+
+export const DEFAULT_FSR: FsrCircuit = {
+  openResistance: 500_000, minResistance: 200, gainPerNewton: 3, fixedResistor: 3300, supply: 5, adcBits: 10,
+};
+
+/** Sensor resistance (Ω) for an applied force (N). */
+export function fsrResistance(force: number, circuit: FsrCircuit = DEFAULT_FSR): number {
+  return Math.max(circuit.minResistance, circuit.openResistance / (1 + circuit.gainPerNewton * Math.max(0, force)));
+}
+
+/** Divider output (V) measured across the fixed resistor. */
+export function fsrVoltage(force: number, circuit: FsrCircuit = DEFAULT_FSR): number {
+  return circuit.supply * circuit.fixedResistor / (circuit.fixedResistor + fsrResistance(force, circuit));
+}
+
+/** ADC counts for a voltage, clipped to the converter range. */
+export function adcCounts(voltage: number, circuit: FsrCircuit = DEFAULT_FSR): number {
+  const full = 2 ** circuit.adcBits - 1;
+  return Math.round(Math.max(0, Math.min(1, voltage / circuit.supply)) * full);
+}
+
+/** Force (N) implied by a voltage under the ideal model; Infinity at or above saturation. */
+export function forceFromVoltage(voltage: number, circuit: FsrCircuit = DEFAULT_FSR): number {
+  if (!Number.isFinite(voltage) || voltage <= 0) return 0;
+  if (voltage >= circuit.supply) return Infinity;
+  const resistance = circuit.fixedResistor * (circuit.supply / voltage - 1);
+  if (resistance <= circuit.minResistance) return Infinity;
+  return Math.max(0, (circuit.openResistance / resistance - 1) / circuit.gainPerNewton);
+}
+
+/**
+ * Force seen by the sensor on the unloading branch of a hysteresis loop.
+ * The unloading response stays higher than the loading response, most at mid-range.
+ */
+export function unloadingForce(force: number, peakForce: number, hysteresis: number): number {
+  if (peakForce <= 0) return force;
+  const fraction = Math.max(0, Math.min(1, force / peakForce));
+  return force + 4 * hysteresis * peakForce * fraction * (1 - fraction);
+}
+
+/** Creep: the response to a constant load rises slowly with time under load (s). */
+export function creepFactor(secondsUnderLoad: number, creep: number): number {
+  return 1 + creep * Math.log1p(Math.max(0, secondsUnderLoad));
+}
 
 /* ═══════════════════════════════════════════════════════
-   Types
+   Insole event detection with hysteresis
    ═══════════════════════════════════════════════════════ */
 
 export interface GaitEvent {
-  type: 'heel-strike' | 'foot-flat' | 'heel-off' | 'toe-off';
+  type: 'initial-contact' | 'foot-flat' | 'heel-off' | 'toe-off';
   sampleIndex: number;
   time: number;
   strideNumber: number;
 }
 
-/* ═══════════════════════════════════════════════════════
-   Seeded PRNG
-   ═══════════════════════════════════════════════════════ */
-
-function mulberry32(seed: number): () => number {
-  let s = seed | 0;
-  return (): number => {
-    s = (s + 0x6d2b79f5) | 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+export interface InsoleDetector {
+  /** A sensor counts as loaded when it rises above this value. */
+  on: number;
+  /** A loaded sensor counts as unloaded only when it falls below this lower value. */
+  off: number;
+  /** Shortest stance accepted (s). */
+  minStance: number;
 }
 
-function seededGaussian(rng: () => number): number {
-  const u1 = rng();
-  const u2 = rng();
-  return Math.sqrt(-2 * Math.log(Math.max(u1, 1e-10))) * Math.cos(2 * Math.PI * u2);
-}
+export const DEFAULT_INSOLE_DETECTOR: InsoleDetector = { on: 0.15, off: 0.08, minStance: 0.2 };
 
-/* ═══════════════════════════════════════════════════════
-   simulateFSR
-   Generates heel and toe FSR pressure signals
-   based on weight, speed, and gait input parameters
-   ═══════════════════════════════════════════════════════ */
-
-export function simulateFSR(
-  weight: number,
-  speed: number,
-  input: GaitInput
-): { heel: number[]; toe: number[] } {
-  const {
-    height_cm,
-    gender,
-    age,
-    distance_m,
-    gravity = 9.81,
-    noise = 0.2,
-    seed = 77,
-  } = input;
-
-  const rng = mulberry32(seed);
-  const randn = (): number => seededGaussian(rng);
-
-  const heightM = height_cm / 100;
-  const isMale = gender === 'male';
-  let stepLength = isMale ? 0.413 * heightM : 0.413 * heightM * 0.94;
-  if (age > 60) stepLength *= 1 - (age - 60) * 0.003;
-  const strideLength = 2 * stepLength;
-  const baseCadence = isMale ? 117 : 121;
-  const cadence = baseCadence * (speed / 1.4) * Math.sqrt(9.81 / gravity);
-  const cycleTime = 60 / (cadence / 2);
-  const f = 1 / cycleTime;
-  const sampleRate = 100;
-  const totalStrides = Math.max(1, Math.ceil(distance_m / strideLength));
-  const nSamples = Math.ceil(totalStrides * sampleRate * cycleTime);
-
-  // Force scaling: heavier persons → higher FSR output
-  const forceScale = (weight * gravity) / (70 * 9.81);
-  // Speed scaling: faster walking → sharper peaks
-  const speedScale = 1 + (speed - 1.2) * 0.2;
-
-  const heel: number[] = new Array(nSamples);
-  const toe: number[] = new Array(nSamples);
-
-  for (let i = 0; i < nSamples; i++) {
-    const t = i / sampleRate;
-    const phase = (t * f) % 1;
-
-    // Heel: sharp peak at heel-strike (~2% of cycle)
-    const heelPeak = Math.exp(-Math.pow(phase - 0.02, 2) / 0.001);
-    // Secondary heel loading at mid-stance (~25%)
-    const heelMid = 0.3 * Math.exp(-Math.pow(phase - 0.25, 2) / 0.005);
-
-    heel[i] = Math.max(
-      0,
-      (heelPeak + heelMid) * forceScale * speedScale + noise * randn() * 0.05
-    );
-
-    // Toe: broader peak at push-off (~52% of cycle)
-    const toePeak = Math.exp(-Math.pow(phase - 0.52, 2) / 0.002);
-    // Pre-loading at forefoot contact (~35%)
-    const toePreload = 0.2 * Math.exp(-Math.pow(phase - 0.35, 2) / 0.003);
-
-    toe[i] = Math.max(
-      0,
-      (toePeak + toePreload) * forceScale * speedScale + noise * randn() * 0.05
-    );
-  }
-
-  return { heel, toe };
-}
-
-/* ═══════════════════════════════════════════════════════
-   calibrateFSR
-   Converts raw voltage readings to force values
-   using the voltage divider model: Vout = Vin * R2 / (R1 + R2)
-   where R1 = FSR resistance (varies with force)
-   ═══════════════════════════════════════════════════════ */
-
-export function calibrateFSR(
-  rawVoltage: number[],
-  vin: number = 5.0,
-  r2: number = 10000
-): number[] {
-  const result: number[] = new Array(rawVoltage.length);
-
-  for (let i = 0; i < rawVoltage.length; i++) {
-    const vout = rawVoltage[i];
-
-    if (vout <= 0 || !Number.isFinite(vout)) {
-      result[i] = 0;
-      continue;
-    }
-    if (vout >= vin) {
-      result[i] = 1;
-      continue;
-    }
-
-    // From voltage divider: R1 = R2 * (Vin/Vout - 1)
-    const r1 = r2 * (vin / vout - 1);
-
-    // FSR resistance to force: F ≈ 1/R (simplified linear model)
-    // Typical FSR: 100kΩ at no pressure, ~200Ω at max pressure
-    // Normalize to 0-1 range
-    const maxR = 100000;
-    const force = Math.max(0, 1 - r1 / maxR);
-
-    result[i] = Math.round(force * 1000) / 1000;
-  }
-
-  return result;
-}
-
-/* ═══════════════════════════════════════════════════════
-   detectGaitEvents
-   Detects heel-strike, foot-flat, heel-off, toe-off
-   from heel and toe FSR signals
-   ═══════════════════════════════════════════════════════ */
-
+/**
+ * One initial contact, foot flat, heel off and toe off per stance, from heel and toe insole signals.
+ * Initial contact is the first sensor to load (heel or toe), so forefoot contacts are not missed.
+ */
 export function detectGaitEvents(
-  heel: number[],
-  toe: number[],
-  threshold: number = 0.15,
-  sampleRate: number = 100
+  heel: readonly number[],
+  toe: readonly number[],
+  detector: InsoleDetector = DEFAULT_INSOLE_DETECTOR,
+  sampleRate = 100,
 ): GaitEvent[] {
   const events: GaitEvent[] = [];
   const n = Math.min(heel.length, toe.length);
-  let strideNumber = 0;
-  let lastHeelStrike = -Infinity;
-  const minGap = Math.round(sampleRate * 0.3); // minimum 300ms between same events
-
-  // State machine
-  let heelWasBelow = true;
-  let toeWasAbove = false;
-  let heelWasAboveForOff = false;
-  let bothWereAbove = false;
+  let heelLoaded = false;
+  let toeLoaded = false;
+  let inStance = false;
+  let stanceStart = 0;
+  let flatMarked = false;
+  let heelOffMarked = false;
+  let stride = 0;
+  const push = (type: GaitEvent['type'], i: number) =>
+    events.push({ type, sampleIndex: i, time: Math.round(i / sampleRate * 1000) / 1000, strideNumber: stride });
 
   for (let i = 0; i < n; i++) {
-    const t = i / sampleRate;
-    const heelAbove = heel[i] > threshold;
-    const toeAbove = toe[i] > threshold;
-
-    // Heel-strike: heel FSR rises above threshold
-    if (heelAbove && heelWasBelow && i - lastHeelStrike >= minGap) {
-      strideNumber++;
-      events.push({
-        type: 'heel-strike',
-        sampleIndex: i,
-        time: Math.round(t * 1000) / 1000,
-        strideNumber,
-      });
-      lastHeelStrike = i;
-      heelWasBelow = false;
-      heelWasAboveForOff = true;
+    heelLoaded = heelLoaded ? heel[i] > detector.off : heel[i] > detector.on;
+    toeLoaded = toeLoaded ? toe[i] > detector.off : toe[i] > detector.on;
+    const loaded = heelLoaded || toeLoaded;
+    if (!inStance && loaded) {
+      inStance = true;
+      stanceStart = i;
+      flatMarked = false;
+      heelOffMarked = false;
+      stride++;
+      push('initial-contact', i);
     }
-
-    // Foot-flat: both heel and toe above threshold
-    const bothAbove = heelAbove && toeAbove;
-    if (bothAbove && !bothWereAbove) {
-      events.push({
-        type: 'foot-flat',
-        sampleIndex: i,
-        time: Math.round(t * 1000) / 1000,
-        strideNumber,
-      });
+    if (!inStance) continue;
+    if (!flatMarked && heelLoaded && toeLoaded) {
+      flatMarked = true;
+      push('foot-flat', i);
     }
-
-    // Heel-off: heel falls below while toe still above
-    if (!heelAbove && heelWasAboveForOff && toeAbove) {
-      events.push({
-        type: 'heel-off',
-        sampleIndex: i,
-        time: Math.round(t * 1000) / 1000,
-        strideNumber,
-      });
-      heelWasAboveForOff = false;
+    if (flatMarked && !heelOffMarked && !heelLoaded && toeLoaded) {
+      heelOffMarked = true;
+      push('heel-off', i);
     }
-
-    // Toe-off: toe falls below threshold
-    if (!toeAbove && toeWasAbove) {
-      events.push({
-        type: 'toe-off',
-        sampleIndex: i,
-        time: Math.round(t * 1000) / 1000,
-        strideNumber,
-      });
+    if (!loaded && (i - stanceStart) / sampleRate >= detector.minStance) {
+      inStance = false;
+      push('toe-off', i);
     }
-
-    // Update state
-    if (!heelAbove) heelWasBelow = true;
-    toeWasAbove = toeAbove;
-    bothWereAbove = bothAbove;
   }
-
   return events;
 }

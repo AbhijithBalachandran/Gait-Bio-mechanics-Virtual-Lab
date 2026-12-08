@@ -10,7 +10,7 @@ import ReflectionStep from '../../steps/ReflectionStep';
 import SummaryStep from '../../steps/SummaryStep';
 import QuizEngine, { type QuizQuestion } from '../../components/QuizEngine';
 import GaitCanvas from '../../components/GaitCanvas';
-import { type GaitData } from '../../engine/syntheticGait';
+import { type GaitData, firstStrideSamples } from '../../engine/syntheticGait';
 import { motion } from 'framer-motion';
 import { Line } from 'react-chartjs-2';
 import {
@@ -66,14 +66,14 @@ function CyclogramResults({ onComplete }: { onComplete?: (score: number) => void
 
   const gaitData: GaitData = useMemo(() => {
     return simulate({
-      height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
+      height_cm: 170, weight_kg: 70, sex: 'male', age: 25,
       distance_m: 10, speed_ms: 1.2, noise: 0.1, seed: 500,
       pathology,
     }, { pathology });
   }, [pathology, simulate]);
 
   const jointData = useMemo(() => getJointData(gaitData, jointPair), [gaitData, jointPair]);
-  const cycleLen = Math.round(gaitData.params.cycleTime * gaitData.sampleRate);
+  const cycleLen = firstStrideSamples(gaitData);
 
   // Animate trail
   useEffect(() => {
@@ -286,12 +286,12 @@ function CyclogramPractice(): React.JSX.Element {
   const [jointPair, setJointPair] = useState<JointPair>('hip-knee');
 
   const gaitData = useMemo(() => simulate({
-    height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
+    height_cm: 170, weight_kg: 70, sex: 'male', age: 25,
     distance_m: 10, speed_ms: 1.2, noise: 0.2, seed: 510, pathology,
   }, { pathology }), [pathology, simulate]);
 
   const jointData = useMemo(() => getJointData(gaitData, jointPair), [gaitData, jointPair]);
-  const cycleLen = Math.round(gaitData.params.cycleTime * gaitData.sampleRate);
+  const cycleLen = firstStrideSamples(gaitData);
 
   const chartData = useMemo(() => {
     const points: { x: number; y: number }[] = [];

@@ -27,6 +27,19 @@ interface CalcField {
   formula: string;
 }
 
+/** Parameters a student can calculate from the raw data panel: distance, step count and time. */
+function measuredParameters(data: GaitData) {
+  const steps = data.params.totalStrides * 2;
+  const distance = data.params.totalDistance;
+  const time = data.params.duration;
+  return {
+    stepLength: distance / steps,
+    strideLength: 2 * distance / steps,
+    cadence: steps / (time / 60),
+    speed: distance / time,
+  };
+}
+
 const FIELDS: CalcField[] = [
   { id: 'stepLength', label: 'Step Length', unit: 'm', formula: 'Step length = distance ÷ steps' },
   { id: 'strideLength', label: 'Stride Length', unit: 'm', formula: 'StrideLen = 2 × StepLen' },
@@ -41,22 +54,17 @@ function SpatiotemporalResults({ onComplete }: { onComplete?: (score: number) =>
   const setup = useLabInput();
   const [height, setHeight] = useState(setup?.height_cm ?? 175);
   const [weight, setWeight] = useState(setup?.weight_kg ?? 72);
-  const [gender, setGender] = useState<'male' | 'female' | 'other'>(setup?.gender ?? 'male');
+  const [sex, setSex] = useState<'male' | 'female' | 'other'>(setup?.sex ?? setup?.gender ?? 'male');
   const [age, setAge] = useState(setup?.age ?? 28);
 
   const gaitData: GaitData = useMemo(() => {
     return simulate({
-      height_cm: height, weight_kg: weight, gender, age,
+      height_cm: height, weight_kg: weight, sex, age,
       distance_m: 10, noise: 0.15, seed: 500,
-    }, { height_cm: height, weight_kg: weight, gender, age });
-  }, [simulate, height, weight, gender, age]);
+    }, { height_cm: height, weight_kg: weight, sex, age });
+  }, [simulate, height, weight, sex, age]);
 
-  const actual = useMemo(() => ({
-    stepLength: parseFloat((gaitData.params.stepLength).toFixed(3)),
-    strideLength: parseFloat((gaitData.params.strideLength).toFixed(3)),
-    cadence: parseFloat(gaitData.params.cadence.toFixed(1)),
-    speed: parseFloat(gaitData.params.speed.toFixed(3)),
-  }), [gaitData]);
+  const actual = useMemo(() => measuredParameters(gaitData), [gaitData]);
 
   const [answers, setAnswers] = useState<Record<string, string>>({
     stepLength: '', strideLength: '', cadence: '', speed: '',
@@ -91,14 +99,14 @@ function SpatiotemporalResults({ onComplete }: { onComplete?: (score: number) =>
 
   // Raw data display
   const rawData = useMemo(() => ({
-    totalStrides: gaitData.params.totalStrides,
-    totalTime: gaitData.params.duration.toFixed(2),
-    totalDistance: gaitData.params.totalDistance.toFixed(2),
-    subjectHeight: `${height} cm`,
-    subjectGender: gender,
-    subjectAge: `${age} yr`,
+    requestedDistance: `${gaitData.params.requestedDistance.toFixed(2)} m`,
+    simulatedDistance: `${gaitData.params.totalDistance.toFixed(2)} m`,
+    totalTime: `${gaitData.params.duration.toFixed(2)} s`,
     stepsRecorded: gaitData.params.totalStrides * 2,
-  }), [gaitData, height, gender, age]);
+    subjectHeight: `${height} cm`,
+    subjectSex: sex,
+    subjectAge: `${age} yr`,
+  }), [gaitData, height, sex, age]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
@@ -117,15 +125,15 @@ function SpatiotemporalResults({ onComplete }: { onComplete?: (score: number) =>
           <input type="range" min={15} max={80} value={age} onChange={(e) => setAge(Number(e.target.value))} style={sliderStyle} />
         </label>
         <div style={sliderLabel}>
-          Gender
+          Sex (sets the default cadence)
           <div className="lab-phone-row" style={{ display: 'flex', gap: '4px' }}>
             {(['male', 'female', 'other'] as const).map((g) => (
-              <button key={g} onClick={() => setGender(g)} style={{
+              <button key={g} onClick={() => setSex(g)} aria-pressed={sex === g} style={{
                 flex: 1, padding: '4px', fontSize: '0.6875rem', borderRadius: '6px', cursor: 'pointer',
                 textTransform: 'capitalize',
-                background: gender === g ? 'var(--accent)' : 'var(--card)',
-                color: gender === g ? '#fff' : 'var(--text2)',
-                border: `1px solid ${gender === g ? 'var(--accent)' : 'var(--border)'}`,
+                background: sex === g ? 'var(--accent)' : 'var(--card)',
+                color: sex === g ? '#fff' : 'var(--text2)',
+                border: `1px solid ${sex === g ? 'var(--accent)' : 'var(--border)'}`,
               }}>{g}</button>
             ))}
           </div>
@@ -203,7 +211,7 @@ function SpatiotemporalResults({ onComplete }: { onComplete?: (score: number) =>
                       fontSize: '0.5625rem', fontFamily: 'var(--mono)',
                       color: result?.correct ? 'var(--teal)' : 'var(--red)',
                     }}>
-                      Actual: {actual[field.id as keyof typeof actual]} {field.unit} | Error: {result?.error}
+                      Actual: {actual[field.id as keyof typeof actual].toFixed(field.id === 'cadence' ? 1 : 3)} {field.unit} | Error: {result?.error}
                     </div>
                   )}
                 </label>
@@ -262,9 +270,9 @@ function SpatiotemporalResults({ onComplete }: { onComplete?: (score: number) =>
 function SpatiotemporalPractice(): React.JSX.Element {
   const [round, setRound] = useState<number>(1);
   const subjects = useMemo(() => [
-    { height_cm: 182, weight_kg: 80, gender: 'male' as const, age: 30 },
-    { height_cm: 160, weight_kg: 55, gender: 'female' as const, age: 45 },
-    { height_cm: 170, weight_kg: 68, gender: 'male' as const, age: 65 },
+    { height_cm: 182, weight_kg: 80, sex: 'male' as const, age: 30 },
+    { height_cm: 160, weight_kg: 55, sex: 'female' as const, age: 45 },
+    { height_cm: 170, weight_kg: 68, sex: 'male' as const, age: 65 },
   ], []);
 
   const subject = subjects[(round - 1) % subjects.length];
@@ -282,12 +290,7 @@ function SpatiotemporalPractice(): React.JSX.Element {
     setSubmitted(false);
   }, [round]);
 
-  const actual = {
-    stepLength: gaitData.params.stepLength,
-    strideLength: gaitData.params.strideLength,
-    cadence: parseFloat(gaitData.params.cadence.toFixed(1)),
-    speed: parseFloat(gaitData.params.speed.toFixed(3)),
-  };
+  const actual = measuredParameters(gaitData);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -296,7 +299,8 @@ function SpatiotemporalPractice(): React.JSX.Element {
         background: 'var(--accent)15', border: '1px solid var(--accent)30', color: 'var(--text)',
         display: 'flex', justifyContent: 'space-between', alignItems: 'center',
       }}>
-        <span>Round {round}/3 — Subject: {subject.height_cm}cm, {subject.weight_kg}kg, {subject.gender}, {subject.age}yr</span>
+        <span>Round {round}/3 — Subject: {subject.height_cm} cm, {subject.weight_kg} kg, {subject.sex}, {subject.age} yr ·
+          {' '}{gaitData.params.totalStrides * 2} steps over {gaitData.params.totalDistance.toFixed(2)} m in {gaitData.params.duration.toFixed(2)} s</span>
         {submitted && round < 3 && (
           <button className="btn-secondary" onClick={() => setRound((r) => r + 1)} style={{ padding: '4px 12px', fontSize: '0.6875rem' }}>
             Next Subject →
@@ -321,7 +325,7 @@ function SpatiotemporalPractice(): React.JSX.Element {
                 fontSize: '0.5625rem', fontFamily: 'var(--mono)', marginTop: '2px',
                 color: Math.abs(parseFloat(answers[field.id]) - actual[field.id as keyof typeof actual]) <= actual[field.id as keyof typeof actual] * 0.05 ? 'var(--teal)' : 'var(--red)',
               }}>
-                Actual: {actual[field.id as keyof typeof actual]}
+                Actual: {actual[field.id as keyof typeof actual].toFixed(field.id === 'cadence' ? 1 : 3)}
               </div>
             )}
           </div>
@@ -407,11 +411,11 @@ function E4SpatiotemporalParams(): React.JSX.Element {
       component: (
         <ContextStep
           title="Spatiotemporal Parameters"
-          body={`Spatiotemporal parameters are the four key measurable quantities that define human gait: Step Length, Stride Length, Cadence, and Walking Speed. These form the foundation of all quantitative gait analysis.
+          body={`This experiment covers four basic spatiotemporal parameters: step length, stride length, cadence and walking speed. Others include stance and swing time, double support, step width and stride-to-stride variability.
 
 Step length is the forward distance between consecutive opposite-foot contacts. Stride length is the distance between consecutive same-foot contacts and equals the sum of two consecutive step lengths. Cadence is the number of steps per minute. Speed in m/s equals cadence multiplied by mean step length in meters and divided by 60.
 
-Normal walking speed is 1.2–1.4 m/s for healthy adults and declines approximately 1% per year after age 60. Step length scales with height: ~41.3% of standing height in males and ~38.8% in females. These normative values are critical for the 10-Meter Walk Test, one of the most validated clinical gait assessments.`}
+Comfortable walking speed for healthy adults is typically about 1.2–1.4 m/s and declines in older age. A common rule of thumb puts step length at about 41% of standing height for both sexes; most of the difference between people is explained by height. Women tend to walk with a slightly higher cadence. Timed walking tests such as the 10-metre walk test use these quantities clinically.`}
 
 
         />
@@ -443,9 +447,9 @@ Normal walking speed is 1.2–1.4 m/s for healthy adults and declines approximat
       component: (
         <ProtocolStep
           steps={[
-            { id: 'p1', title: 'Configure Subject', description: 'Set subject height, weight, gender, and age using the sliders. These anthropometric parameters directly determine step length and cadence.', icon: '👤' },
-            { id: 'p2', title: 'Observe Raw Data', description: 'The raw data panel shows total distance (10m), steps recorded, and total time. Distance markers appear on the animation.', icon: '📏' },
-            { id: 'p3', title: 'Read the Cadence Counter', description: 'The cadence display shows steps per minute derived from the sensor data. Note this value for your calculations.', icon: '⏱️' },
+            { id: 'p1', title: 'Configure Subject', description: 'Set subject height, weight, sex and age. In this model height, sex and age set the default step length and cadence; body mass does not change them.', icon: '👤' },
+            { id: 'p2', title: 'Observe Raw Data', description: 'The raw data panel shows the requested distance, the simulated distance (whole strides, so slightly longer), steps recorded and total time.', icon: '📏' },
+            { id: 'p3', title: 'Read the Cadence Counter', description: 'Use the step count and total time to calculate cadence in steps per minute.', icon: '⏱️' },
             { id: 'p4', title: 'Calculate All 4', description: 'Enter your calculated values for Step Length, Stride Length, Cadence, and Speed into the calculator. Each must be within 5% of the actual value.', icon: '🧮' },
           ]}
         />

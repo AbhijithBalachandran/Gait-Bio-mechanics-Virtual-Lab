@@ -19,7 +19,7 @@ const SIGNALS = {
   kneeAngle: 'Left knee flexion (°)',
 };
 
-const subject = { height_cm: 170, weight_kg: 70, gender: 'other' as const, age: 25, distance_m: 12, seed: 120 };
+const subject = { height_cm: 170, weight_kg: 70, sex: 'other' as const, age: 25, distance_m: 12, seed: 120 };
 
 export default function CompareTrials() {
   const [variable, setVariable] = useState<Variable>('speed');

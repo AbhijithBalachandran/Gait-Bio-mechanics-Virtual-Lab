@@ -23,7 +23,7 @@ import SignalPlot, { type SignalChannel } from '../../components/SignalPlot';
 function usePlacementSignals() {
   const simulate = useLabSimulation();
   return useMemo(() => {
-    const subject = { height_cm: 170, weight_kg: 70, gender: 'male' as const, age: 25, distance_m: 10, seed: 800 };
+    const subject = { height_cm: 170, weight_kg: 70, sex: 'male' as const, age: 25, distance_m: 10, seed: 800 };
     const foot = simulate(subject, { segment: 'foot' });
     const shank = simulate(subject, { segment: 'shank' });
     const thigh = simulate(subject, { segment: 'thigh' });
