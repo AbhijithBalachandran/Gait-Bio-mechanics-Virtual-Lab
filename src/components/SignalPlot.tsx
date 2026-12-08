@@ -25,6 +25,7 @@ export interface SignalChannel {
   data: number[];
   color: string;
   visible: boolean;
+  markersOnly?: boolean;
 }
 
 interface SignalPlotProps {
@@ -35,6 +36,9 @@ interface SignalPlotProps {
   showPhaseMarkers?: boolean;
   phaseMarkers?: number[];
   height?: number;
+  xAxisTitle?: string;
+  yMin?: number;
+  yMax?: number;
   onToggleChannel?: (channelId: string) => void;
 }
 
@@ -50,11 +54,14 @@ function SignalPlot({
   showPhaseMarkers = false,
   phaseMarkers = [],
   height = 260,
+  xAxisTitle = 'Time (s)',
+  yMin,
+  yMax,
   onToggleChannel,
 }: SignalPlotProps): React.JSX.Element {
   const chartRef = useRef<ChartJS<'line'> | null>(null);
 
-  const windowSamples = windowSeconds * sampleRate;
+  const windowSamples = Math.max(1, Math.round(windowSeconds * sampleRate));
   const startIdx = Math.max(0, currentSample - windowSamples);
   const endIdx = Math.min(
     channels.length > 0 ? channels[0].data.length : 0,
@@ -75,7 +82,8 @@ function SignalPlot({
         data: ch.data.slice(startIdx, endIdx),
         borderColor: ch.color,
         borderWidth: 1.5,
-        pointRadius: 0,
+        showLine: !ch.markersOnly,
+        pointRadius: ch.markersOnly ? 4 : 0,
         pointHoverRadius: 4,
         pointHoverBackgroundColor: ch.color,
         fill: false,
@@ -124,9 +132,11 @@ function SignalPlot({
           },
           grid: { color: 'rgba(100, 140, 255, 0.06)' },
           border: { display: false },
-          title: { display: true, text: 'Time (s)', color: '#4a5568', font: { size: 10 } },
+          title: { display: true, text: xAxisTitle, color: '#4a5568', font: { size: 10 } },
         },
         y: {
+          min: yMin,
+          max: yMax,
           ticks: {
             color: '#4a5568',
             font: { size: 9, family: "'JetBrains Mono', monospace" },
@@ -137,7 +147,7 @@ function SignalPlot({
         },
       },
     }),
-    []
+    [xAxisTitle, yMin, yMax]
   );
 
   // Export PNG

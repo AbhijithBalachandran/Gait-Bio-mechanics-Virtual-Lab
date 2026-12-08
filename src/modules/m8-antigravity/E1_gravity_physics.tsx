@@ -1,187 +1,79 @@
-// src/modules/m8-antigravity/E1_gravity_physics.tsx
-import React, { useState } from 'react';
-import ExperimentShell, { StepConfig } from '../../components/ExperimentShell';
-import PredictionsStep, { PredictionQuestion } from '../../steps/PredictionsStep';
+import { useState } from 'react';
+import ExperimentShell, { type StepConfig } from '../../components/ExperimentShell';
 import SummaryCard from '../../components/SummaryCard';
-import { Bar } from 'react-chartjs-2';
-import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Tooltip, Legend } from 'chart.js';
+import PredictionsStep from '../../steps/PredictionsStep';
+import { getGaitParameters } from '../../engine/syntheticGait';
 
-ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend);
+const SUBJECT = { height_cm: 170, weight_kg: 70, gender: 'other' as const, age: 25, distance_m: 5 };
+const ENVIRONMENTS = [
+  { name: 'Earth', gravity: 9.81, unloaded: 0 },
+  { name: 'Mars', gravity: 3.71, unloaded: 0 },
+  { name: 'Moon', gravity: 1.62, unloaded: 0 },
+  { name: 'Earth treadmill, 50% unloading', gravity: 9.81, unloaded: .5 },
+];
 
-/* ═══════════════════════════════════════════════════════
-   Step 1: Theory
-   ═══════════════════════════════════════════════════════ */
-function TheoryStep(): React.JSX.Element {
+const PREDICTIONS = [
+  { id: 'gravity-mass', question: 'What changes for the same person on the Moon?',
+    options: ['Mass', 'Gravitational force', 'Leg length'], correctIndex: 1,
+    explanation: 'Weight is mass multiplied by local gravitational acceleration.', hint: 'Distinguish kilograms from newtons.' },
+  { id: 'gravity-support', question: 'What does an unloading treadmill change?',
+    options: ['Local gravitational acceleration', 'Mass', 'The external support force'], correctIndex: 2,
+    explanation: 'The treadmill system provides upward support under Earth gravity.', hint: 'The person stays on Earth.' },
+];
+
+function GravityLab({ onComplete }: { onComplete: (score: number) => void }) {
+  const [index, setIndex] = useState(0);
+  const [force, setForce] = useState('');
+  const [gravity, setGravity] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+  const scenario = ENVIRONMENTS[index];
+  const params = getGaitParameters({ ...SUBJECT, gravity: scenario.gravity });
+  const weight = SUBJECT.weight_kg * scenario.gravity;
+  const netLoad = weight * (1 - scenario.unloaded);
+  const legLength = .85;
+  const froude = params.speed ** 2 / (scenario.gravity * legLength);
   return (
-    <div className="prose">
-      <h2>Gravity and the Gait Cycle</h2>
-      <p>
-        Human walking is essentially an <strong>inverted pendulum</strong> mechanism. We are constantly in a state of controlled falling forward. Gravity provides the driving force that propels us down and forward after the highest point of the gait cycle (mid-stance).
-      </p>
-      <ul>
-        <li><strong>Lower Gravity:</strong> Results in longer step lengths (the body flies further before hitting the ground) but slower cadence (the fall takes longer). This produces a characteristic "Astronaut Gait" or bounding.</li>
-        <li><strong>Higher Gravity:</strong> Results in shorter, rapid steps to maintain stability and deal with increased weight.</li>
-        <li><strong>Froude Number:</strong> A dimensionless number comparing inertial forces to gravitational forces, used to compare gait across species and planets. <code>Fr = v² / (g × L)</code> where v=velocity, g=gravity, L=leg length. Walking transitions to running when Fr ~ 0.5.</li>
-      </ul>
-      <p>
-        <strong>Statistic:</strong> Apollo astronauts walked with 40% longer strides on the Moon (g=1.62m/s²) despite wearing space suits that weighed 80kg on Earth.
-      </p>
-      <p>
-        <strong>Clinical Note:</strong> We use Anti-Gravity Treadmills (like the AlterG) to create localized lower-gravity environments. This reduces the effective body weight, diminishing ground reaction forces (GRF) and pain for rehabilitation patients.
-      </p>
+    <div className="lab-stack">
+      <h2>Compare gravity and external unloading</h2>
+      <label>Environment
+        <select value={index} disabled={submitted} onChange={(event) => {
+          setIndex(Number(event.target.value));
+          setForce('');
+          setGravity('');
+        }}>
+          {ENVIRONMENTS.map(({ name }, i) => <option key={name} value={i}>{name}</option>)}
+        </select>
+      </label>
+      <p>Mass {SUBJECT.weight_kg} kg · local gravity {scenario.gravity.toFixed(2)} m/s² · external support {(scenario.unloaded * 100).toFixed(0)}% of local weight.</p>
+      {scenario.unloaded ? <p>The support model supplies an upward force. Walking outcomes under support would need a separate model or measurements.</p> :
+        <p>Illustrative model · Step length {params.stepLength.toFixed(2)} m · Cadence {params.cadence.toFixed(1)} steps/min · Froude number {froude.toFixed(2)} at the model speed.</p>}
+      <label>Calculate static load borne after support (N)
+        <input type="number" min={0} step="any" value={force} disabled={submitted} onChange={(event) => setForce(event.target.value)} />
+      </label>
+      <label>Enter the local gravitational acceleration (m/s²)
+        <input type="number" min={0} step="any" value={gravity} disabled={submitted} onChange={(event) => setGravity(event.target.value)} />
+      </label>
+      {!submitted && <button type="button" className="btn-primary" disabled={!force.trim() || !gravity.trim()} onClick={() => {
+        setSubmitted(true);
+        onComplete((Math.abs(Number(force) - netLoad) <= 2 ? 50 : 0) + (Math.abs(Number(gravity) - scenario.gravity) <= .03 ? 50 : 0));
+      }}>Check calculations</button>}
+      {submitted && <p>Reference: {netLoad.toFixed(1)} N static load and {scenario.gravity.toFixed(2)} m/s² local gravity. These are static load values.</p>}
     </div>
   );
 }
 
-/* ═══════════════════════════════════════════════════════
-   Step 2: Predictions
-   ═══════════════════════════════════════════════════════ */
-const PREDICTIONS: PredictionQuestion[] = [
-  {
-    id: 'm8-e1-p1',
-    question: 'On the Moon (g=1.62), how does step length compare to Earth?',
-    options: ['Longer', 'Shorter', 'Same', 'Unpredictable'],
-    correctIndex: 0,
-    explanation: 'Less gravity means you fall slower after push-off, allowing you to float further and take longer strides.',
-    hint: 'Think about footage of astronauts bounding on the lunar surface.',
-  },
-  {
-    id: 'm8-e1-p2',
-    question: 'On the Moon, how does cadence (steps per minute) compare to Earth?',
-    options: ['Higher', 'Lower', 'Same', 'Requires running'],
-    correctIndex: 1,
-    explanation: 'Because each step takes longer to hit the ground (slower fall rate), cadence drops drastically.',
-    hint: 'If you spend more time in the air, what happens to step frequency?',
-  },
-  {
-    id: 'm8-e1-p3',
-    question: 'If you try walking in a pure Zero-G environment, your speed is?',
-    options: ['Faster', 'Slower (You can\'t walk)', 'Same as Earth', 'Dependent on Froude number'],
-    correctIndex: 1,
-    explanation: 'Without gravity, there is no ground reaction force to push against. You cannot execute normal walking mechanics in Zero-G.',
-    hint: 'No gravity = no friction = no push-off.',
-  },
-];
-
-/* ═══════════════════════════════════════════════════════
-   Step 3: Interactive Gravity Lab
-   ═══════════════════════════════════════════════════════ */
-type Environment = { id: string; name: string; g: number; expectedLength: number; expectedCadence: number };
-
-const ENVIRONMENTS: Environment[] = [
-  { id: 'earth', name: 'Earth', g: 9.81, expectedLength: 0.72, expectedCadence: 105 },
-  { id: 'mars', name: 'Mars', g: 3.71, expectedLength: 0.88, expectedCadence: 82 },
-  { id: 'moon', name: 'Moon', g: 1.62, expectedLength: 1.05, expectedCadence: 65 },
-  { id: 'alterg', name: '50% AlterG Treadmill', g: 4.90, expectedLength: 0.82, expectedCadence: 90 },
-];
-
-function GravityLab({ onComplete }: { onComplete: (score: number) => void }): React.JSX.Element {
-  const [selectedEnvId, setSelectedEnvId] = useState<string>('earth');
-  
-  const env = ENVIRONMENTS.find(e => e.id === selectedEnvId) || ENVIRONMENTS[0];
-
-  const handleSubmit = () => {
-    onComplete(100);
-  };
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-      <h2>Planetary Gait Simulator</h2>
-      <p>Select different gravity environments to see how physics alters the fundamental parameters of human gait.</p>
-
-      <div style={{ display: 'flex', gap: '8px' }}>
-        {ENVIRONMENTS.map(e => (
-          <button 
-            key={e.id} 
-            className={selectedEnvId === e.id ? 'btn-primary' : 'btn-secondary'}
-            onClick={() => setSelectedEnvId(e.id)}
-          >
-            {e.name} (g={e.g})
-          </button>
-        ))}
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
-        <div style={{ background: 'var(--bg2)', padding: '24px', borderRadius: '12px' }}>
-          <h4>Current Environment: {env.name}</h4>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginTop: '16px', fontFamily: 'var(--mono)' }}>
-            <div>
-              <div style={{ color: 'var(--text2)', fontSize: '0.85rem' }}>Gravity (m/s²)</div>
-              <div style={{ fontSize: '1.5rem', color: 'var(--teal)' }}>{env.g.toFixed(2)}</div>
-            </div>
-            <div>
-              <div style={{ color: 'var(--text2)', fontSize: '0.85rem' }}>Step Length (m)</div>
-              <div style={{ fontSize: '1.5rem', color: 'var(--accent)' }}>{env.expectedLength.toFixed(2)}</div>
-            </div>
-            <div>
-              <div style={{ color: 'var(--text2)', fontSize: '0.85rem' }}>Cadence (steps/min)</div>
-              <div style={{ fontSize: '1.5rem', color: 'var(--amber)' }}>{env.expectedCadence}</div>
-            </div>
-          </div>
-        </div>
-
-        <div style={{ height: '250px', background: 'var(--card)', padding: '16px', borderRadius: '8px' }}>
-          <Bar 
-            options={{ maintainAspectRatio: false, plugins: { legend: { display: false } }, animation: { duration: 400 } }}
-            data={{
-              labels: ['Step Length (x100)', 'Cadence'],
-              datasets: [{ 
-                data: [env.expectedLength * 100, env.expectedCadence], 
-                backgroundColor: ['#4f8cff', '#ff5252'] 
-              }]
-            }}
-          />
-        </div>
-      </div>
-
-      <button className="btn-primary" onClick={handleSubmit}>
-        Complete Analysis
-      </button>
-    </div>
-  );
-}
-
-/* ═══════════════════════════════════════════════════════
-   Main Component
-   ═══════════════════════════════════════════════════════ */
-export default function E1GravityPhysics(): React.JSX.Element {
-  const [labScore, setLabScore] = useState(0);
-  const [predictionsScore, setPredictionsScore] = useState(0);
-
+export default function E1GravityPhysics() {
   const steps: StepConfig[] = [
-    {
-      id: 'theory',
-      name: 'Theory',
-      xpReward: 50,
-      component: <TheoryStep />,
-    },
-    {
-      id: 'predictions',
-      name: 'Predictions',
-      xpReward: 50,
-      component: <PredictionsStep questions={PREDICTIONS} onComplete={setPredictionsScore} />,
-    },
-    {
-      id: 'interactive',
-      name: 'Planetary Simulator',
-      xpReward: 100,
-      component: <GravityLab onComplete={setLabScore} />,
-    },
-    {
-      id: 'summary',
-      name: 'Summary',
-      xpReward: 50,
-      component: (
-        <SummaryCard
-          experimentTitle="Gravity and the Gait Cycle"
-          keyFormula="Fr = v² / (g × L)"
-          keyConcept="Gravity controls our falling mechanics. Lower gravity yields longer, slower steps—a fundamental principle used in space exploration and terrestrial rehabilitation treadmills."
-          score={Math.round((predictionsScore + labScore) / 2) || 100}
-          moduleId="m8"
-        />
-      ),
-    },
+    { id: 'theory', name: 'Theory', xpReward: 50, component: <div className="prose">
+      <h2>Gravity and walking</h2>
+      <p>The Froude number is speed squared divided by gravity times leg length. It helps compare movement conditions. Actual transitions and walking strategies vary with the task, person, and environment.</p>
+    </div> },
+    { id: 'predictions', name: 'Predictions', xpReward: 50, render: (score) => <PredictionsStep questions={PREDICTIONS} onComplete={score} /> },
+    { id: 'interactive', name: 'Planetary Simulator', xpReward: 100, minScore: 60, render: (score) => <GravityLab onComplete={score} /> },
+    { id: 'summary', name: 'Summary', xpReward: 50, component: <SummaryCard
+      experimentTitle="Gravity Physics" keyFormula="Static load borne = mass × local gravity − external support"
+      keyConcept="Planetary gravity changes weight. A support treadmill supplies an upward force while local gravity stays the same."
+      moduleId="m8" badgeId="antigravity-pioneer" /> },
   ];
-
   return <ExperimentShell moduleId="m8" expId="gravity-physics" steps={steps} />;
 }

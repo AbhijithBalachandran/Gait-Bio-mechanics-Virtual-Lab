@@ -1,5 +1,7 @@
 // src/modules/m3-grf/E1_grf_curve.tsx
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import { extremeIndex } from '../../engine/gaitPhysics';
+import { useLabSimulation } from '../../hooks/useLabSimulation';
 import ExperimentShell, { type StepConfig } from '../../components/ExperimentShell';
 import ContextStep from '../../steps/ContextStep';
 import MaterialsStep from '../../steps/MaterialsStep';
@@ -10,7 +12,7 @@ import SummaryStep from '../../steps/SummaryStep';
 import QuizEngine, { type QuizQuestion } from '../../components/QuizEngine';
 import GaitCanvas from '../../components/GaitCanvas';
 import SignalPlot, { type SignalChannel } from '../../components/SignalPlot';
-import { generateGaitData, type GaitData } from '../../engine/syntheticGait';
+import { type GaitData } from '../../engine/syntheticGait';
 import { motion } from 'framer-motion';
 
 /* ═══════════════════════════════════════════════════════
@@ -30,9 +32,9 @@ interface LabelMark {
 }
 
 const VERTICAL_LABELS: LabelMark[] = [
-  { id: 'peak1', name: 'First Peak (~120% BW)', targetPct: 15, userPct: null, tolerance: 8, color: '#4f8cff' },
-  { id: 'valley', name: 'Mid-Stance Valley (~80% BW)', targetPct: 30, userPct: null, tolerance: 8, color: '#ffa940' },
-  { id: 'peak2', name: 'Second Peak (~110% BW)', targetPct: 48, userPct: null, tolerance: 8, color: '#a855f7' },
+  { id: 'peak1', name: 'First vertical peak', targetPct: 15, userPct: null, tolerance: 8, color: '#4f8cff' },
+  { id: 'valley', name: 'Mid-stance valley', targetPct: 30, userPct: null, tolerance: 8, color: '#ffa940' },
+  { id: 'peak2', name: 'Second vertical peak', targetPct: 48, userPct: null, tolerance: 8, color: '#a855f7' },
 ];
 
 const AP_LABELS: LabelMark[] = [
@@ -43,6 +45,7 @@ const AP_LABELS: LabelMark[] = [
 /* ── Results: Label 5 points on GRF curves ── */
 
 function GRFCurveResults({ onComplete }: { onComplete?: (score: number) => void }): React.JSX.Element {
+  const simulate = useLabSimulation();
   const [gaitData, setGaitData] = useState<GaitData | null>(null);
   const [currentSample, setCurrentSample] = useState<number>(0);
   const [verticals, setVerticals] = useState<LabelMark[]>(VERTICAL_LABELS.map((l) => ({ ...l })));
@@ -52,50 +55,43 @@ function GRFCurveResults({ onComplete }: { onComplete?: (score: number) => void 
   const [submitted, setSubmitted] = useState<boolean>(false);
 
   useEffect(() => {
-    const data = generateGaitData({
+    const data = simulate({
       height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
       distance_m: 10, speed_ms: 1.2, noise: 0.1, seed: 600,
     });
     setGaitData(data);
-  }, []);
-
-  useEffect(() => {
-    if (!gaitData) return;
-    const timer = setInterval(() => {
-      setCurrentSample((s) => (s + 1) % gaitData.nSamples);
-    }, 10);
-    return () => clearInterval(timer);
-  }, [gaitData]);
+    const samples = Math.round(data.params.cycleTime * data.sampleRate);
+    const stance = Math.round(samples * data.params.stanceRatio);
+    const early = Math.round(stance * .38);
+    const late = Math.round(stance * .66);
+    const vertical = data.signals.grfVertical;
+    const ap = data.signals.grfAP;
+    const verticalIndices = [extremeIndex(vertical, 0, early, 'max'),
+      extremeIndex(vertical, early, late, 'min'), extremeIndex(vertical, late, stance, 'max')];
+    const apIndices = [extremeIndex(ap, 0, stance, 'min'), extremeIndex(ap, 0, stance, 'max')];
+    const targets = (labels: LabelMark[], indices: number[]) =>
+      labels.map((label, index) => ({ ...label, targetPct: 100 * indices[index] / samples }));
+    setVerticals(targets(VERTICAL_LABELS, verticalIndices));
+    setAps(targets(AP_LABELS, apIndices));
+  }, [simulate]);
 
   const cycleLen = gaitData ? Math.round(gaitData.params.cycleTime * gaitData.sampleRate) : 100;
   const currentPct = cycleLen > 0 ? Math.round((currentSample % cycleLen) / cycleLen * 100) : 0;
 
   const handlePlaceMarker = useCallback((): void => {
-    if (phase === 'vertical') {
-      setVerticals((prev) => {
-        const next = prev.map((l) => l.id === activeLabel ? { ...l, userPct: currentPct } : l);
-        const idx = prev.findIndex((l) => l.id === activeLabel);
-        if (idx < prev.length - 1) {
-          setActiveLabel(prev[idx + 1].id);
-        } else {
-          setPhase('ap');
-          setActiveLabel('braking');
-        }
-        return next;
-      });
-    } else if (phase === 'ap') {
-      setAps((prev) => {
-        const next = prev.map((l) => l.id === activeLabel ? { ...l, userPct: currentPct } : l);
-        const idx = prev.findIndex((l) => l.id === activeLabel);
-        if (idx < prev.length - 1) {
-          setActiveLabel(prev[idx + 1].id);
-        } else {
-          setPhase('done');
-        }
-        return next;
-      });
-    }
-  }, [phase, activeLabel, currentPct]);
+    if (phase === 'done') return;
+    const labels = phase === 'vertical' ? verticals : aps;
+    const index = labels.findIndex((label) => label.id === activeLabel);
+    if (index < 0) return;
+    const next = labels.map((label, i) => i === index ? { ...label, userPct: currentPct } : label);
+    if (phase === 'vertical') setVerticals(next);
+    else setAps(next);
+    if (index + 1 < labels.length) setActiveLabel(labels[index + 1].id);
+    else if (phase === 'vertical') {
+      setPhase('ap');
+      setActiveLabel('braking');
+    } else setPhase('done');
+  }, [phase, activeLabel, currentPct, verticals, aps]);
 
   const handleSubmit = useCallback((): void => {
     setSubmitted(true);
@@ -138,7 +134,7 @@ function GRFCurveResults({ onComplete }: { onComplete?: (score: number) => void 
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       {/* Instruction */}
       {currentLabel && (
-        <div style={{
+        <div className="lab-phone-row" style={{
           padding: '10px 16px', borderRadius: '8px', fontSize: '0.8125rem', fontWeight: 600,
           background: currentLabel.color + '15', border: `1px solid ${currentLabel.color}40`,
           color: currentLabel.color,
@@ -158,7 +154,10 @@ function GRFCurveResults({ onComplete }: { onComplete?: (score: number) => void 
       )}
 
       {/* Animation */}
-      <GaitCanvas gaitData={gaitData} speed={1.2} width={600} height={180} />
+      <GaitCanvas gaitData={gaitData} currentSample={currentSample} width={600} height={180} />
+      <label>First stride cursor
+        <input type="range" min={0} max={cycleLen - 1} value={currentSample} onChange={(event) => setCurrentSample(Number(event.target.value))} />
+      </label>
 
       {/* Vertical GRF — clickable */}
       <div style={{ position: 'relative' }}>
@@ -178,7 +177,7 @@ function GRFCurveResults({ onComplete }: { onComplete?: (score: number) => void 
             ▼ {v.name.split(' ')[0]}
             {submitted && (
               <div style={{ color: Math.abs((v.userPct ?? 0) - v.targetPct) <= v.tolerance ? 'var(--teal)' : 'var(--red)', fontSize: '0.5rem' }}>
-                {Math.abs((v.userPct ?? 0) - v.targetPct) <= v.tolerance ? '✓' : `✗ (${v.targetPct}%)`}
+                {Math.abs((v.userPct ?? 0) - v.targetPct) <= v.tolerance ? '✓' : `✗ (${v.targetPct.toFixed(0)}%)`}
               </div>
             )}
           </div>
@@ -202,7 +201,7 @@ function GRFCurveResults({ onComplete }: { onComplete?: (score: number) => void 
             ▼ {a.name.split(' ')[1]}
             {submitted && (
               <div style={{ color: Math.abs((a.userPct ?? 0) - a.targetPct) <= a.tolerance ? 'var(--teal)' : 'var(--red)', fontSize: '0.5rem' }}>
-                {Math.abs((a.userPct ?? 0) - a.targetPct) <= a.tolerance ? '✓' : `✗ (${a.targetPct}%)`}
+                {Math.abs((a.userPct ?? 0) - a.targetPct) <= a.tolerance ? '✓' : `✗ (${a.targetPct.toFixed(0)}%)`}
               </div>
             )}
           </div>
@@ -257,11 +256,12 @@ function GRFCurveResults({ onComplete }: { onComplete?: (score: number) => void 
 /* ── Practice ── */
 
 function GRFPractice(): React.JSX.Element {
+  const simulate = useLabSimulation();
   const [speed, setSpeed] = useState<number>(1.2);
-  const gaitData = useMemo(() => generateGaitData({
+  const gaitData = useMemo(() => simulate({
     height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
     distance_m: 10, speed_ms: speed, noise: 0.25, seed: 610,
-  }), [speed]);
+  }, { speed_ms: speed }), [simulate, speed]);
   const [currentSample, setCurrentSample] = useState<number>(0);
 
   useEffect(() => {
@@ -346,19 +346,18 @@ function E1GRFCurve(): React.JSX.Element {
 The first peak occurs during loading response at approximately 120% of body weight — the impact of heel strike creates forces exceeding body weight. The curve then dips to about 80% BW at mid-stance as the body vaults over the stance foot (center of mass at its highest). The second peak at push-off reaches approximately 110% BW as the ankle plantarflexors propel the body forward.
 
 GRF has three orthogonal components: Vertical (largest, supports body weight), Anterior-Posterior (braking then propulsion), and Mediolateral (smallest, lateral stability). Force plates embedded in gait lab floors measure all three components simultaneously at 1000+ Hz.`}
-          statistic={{ value: '250%', label: 'body weight — peak GRF during running' }}
-          clinicalNote="Force plates are the gold standard for measuring GRF in clinical gait laboratories. The double-peak pattern is so consistent that deviations from it are reliable indicators of pathology, including joint pain, neurological conditions, and prosthetic alignment issues."
+
         />
       ),
     },
     {
       id: 'predictions', name: 'Predictions', xpReward: 20,
-      component: <GRFPredictions />,
+      render: (reportScore) => <GRFPredictions onComplete={reportScore} />,
     },
     {
       id: 'materials', name: 'Materials', xpReward: 30,
-      component: (
-        <MaterialsStep requiredPlacements={[
+      render: (reportScore) => (
+        <MaterialsStep onComplete={reportScore} requiredPlacements={[
           { sensorId: 'fsr-heel', zone: 'R_HEEL' },
           { sensorId: 'fsr-toe', zone: 'R_TOE' },
         ]} />
@@ -377,11 +376,11 @@ GRF has three orthogonal components: Vertical (largest, supports body weight), A
     },
     {
       id: 'results', name: 'Results', xpReward: 100, minScore: 60,
-      component: <GRFCurveResults />,
+      render: (reportScore) => <GRFCurveResults onComplete={reportScore} />,
     },
     {
-      id: 'practice', name: 'Practice', xpReward: 50, minScore: 40,
-      component: <PracticeStep simulationComponent={<GRFPractice />} timeLimitSeconds={60} minScore={40} />,
+      id: 'practice', name: 'Practice', xpReward: 50,
+      component: <PracticeStep simulationComponent={<GRFPractice />} />,
     },
     {
       id: 'reflection', name: 'Reflection', xpReward: 20,

@@ -209,7 +209,6 @@ function Dashboard(): React.JSX.Element {
   const progressPercent = Math.min(Math.round((xpInLevel / xpNeeded) * 100), 100);
 
   // Stats
-  const totalExperiments = EXPERIMENTS.length;
   const completedCount = completedExperiments.length;
   const badgesEarned = earnedBadges.length;
   const estimatedHours = Math.round(completedCount * 14 / 60 * 10) / 10;

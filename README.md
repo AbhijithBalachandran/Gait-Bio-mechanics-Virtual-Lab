@@ -1,73 +1,50 @@
-# React + TypeScript + Vite
+# KinetraxLearn Virtual Gait Lab
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+KinetraxLearn is a browser and Android teaching lab with 31 interactive experiments. It covers gait fundamentals, joint kinematics, ground reaction forces, inertial measurement units (IMUs), foot pressure sensors, gait event detection, pathological gait patterns, and simulated changes in gravity. Learner progress is stored on the device.
 
-Currently, two official plugins are available:
+The lab uses synthetic teaching examples. Its curves and scenarios illustrate selected features of walking. Research-grade measurement, diagnostic performance, and rehabilitation outcomes require their own evidence. The revised lab keeps progress from the earlier prototype under its original storage key and records new assessments separately.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Run the web lab
 
-## React Compiler
+With Node.js 20 or newer, run the following commands from this directory.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```sh
+npm ci
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+Run `npm run lint` and `npm test` to check the source and replay the numerical regression cases. Use `npm run build` to create the web bundle. The GitHub Pages workflow supplies the repository subpath, while the Android wrapper uses the same bundle structure at the app root.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Build the Android APK
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+Use JDK 21 and install Android SDK Platform 35. Set `JAVA_HOME` to the JDK and `ANDROID_HOME` to the Android SDK, or configure both through Android Studio. Then run the following from the project directory.
+
+```sh
+npm ci
+npm run build
+npx cap sync android
+cd android
+./gradlew assembleDebug
 ```
+
+The installable debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. On Windows, run `gradlew.bat assembleDebug`. This build is intended for local testing and classroom pilots. A Play Store release requires separate release signing and an Android App Bundle.
+
+## Classroom practical on simulated gait signals
+
+**Aim.** Compare angular velocity across two simulated gait patterns while holding the subject inputs and noise setting fixed.
+
+1. Open **Gait Fundamentals → The Gait Cycle** and work through to **Materials**.
+2. Place the Foot IMU on the left ankle. Keep the subject inputs and signal quality at their defaults.
+3. Select **Normal**, generate the signals, and download the synthetic CSV. Repeat with **Parkinsonian**, keeping the other inputs fixed.
+4. In a spreadsheet or notebook, plot `gyro_y_deg_s` against `time_s` for both recordings. Compare the peak-to-peak angular velocity over the same first four seconds and describe any difference in waveform timing.
+5. Submit the two plots, the comparison values with units, and a short explanation of what the simulation can teach about signal interpretation. Explain why a synthetic pattern alone cannot establish a patient diagnosis.
+
+The CSV includes the sample index, time in seconds, inertial and force channels, and joint angles. `left_contact` and `right_contact` are the simulator’s contact references, encoded as 0 or 1. `cycle_fraction` is the position in the left-foot stride on a 0–1 scale. FSR channels are relative responses. The simulator accepts recordings up to ten minutes.
+
+## References for the teaching model
+
+- [Perry and Burnfield, *Gait Analysis*](https://api.pageplace.de/preview/DT0400.9781040143698_A49203435/preview-9781040143698_A49203435.pdf) describes the Rancho Los Amigos phase framework.
+- [Measured lower-limb kinematics and kinetics](https://www.nature.com/articles/s41597-021-01057-9) and the [Camargo biomechanics dataset](https://www.epic.gatech.edu/opensource-biomechanics-camargo-et-al/) provide reference examples for interpreting waveform shape. The bundled curves are illustrative templates.
+- [Jasiewicz et al.](https://www.sciencedirect.com/science/article/pii/S0966636206000129) illustrates reference-based gait-event evaluation. The lab uses fixed simulated timestamps and explicitly reports the matching tolerance.
+- [Interlink FSR integration guide](https://www.interlinkelectronics.com/downloads/integration-guides/fsr-400-series-integration-guide.pdf) covers force-sensitive resistor characteristics and calibration.
+- [Reduced-gravity gait transitions](https://journals.physiology.org/doi/full/10.1152/japplphysiol.00799.2010) and [measured treadmill unloading](https://pmc.ncbi.nlm.nih.gov/articles/PMC7007317/) address different experimental conditions.

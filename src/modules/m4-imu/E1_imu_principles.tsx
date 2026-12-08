@@ -21,7 +21,7 @@ import QuizEngine, { type QuizQuestion } from '../../components/QuizEngine';
 
 function IMUBox3D({ rotX, rotY }: { rotX: number; rotY: number }): React.JSX.Element {
   const face = (transform: string, bg: string, label: string): React.JSX.Element => (
-    <div style={{
+    <div className="lab-phone-row" style={{
       position: 'absolute', width: '80px', height: '80px',
       background: bg, border: '1px solid rgba(255,255,255,0.15)',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -56,7 +56,7 @@ function SignalBar({ label, value, max, color, unit }: BarProps): React.JSX.Elem
   const pct = Math.min(100, (Math.abs(value) / max) * 100);
   const isNeg = value < 0;
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '5px' }}>
+    <div className="lab-phone-row" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '5px' }}>
       <div style={{ width: '50px', fontSize: '0.625rem', color: 'var(--text2)', fontFamily: 'var(--mono)', flexShrink: 0 }}>{label}</div>
       <div style={{ flex: 1, height: '14px', background: 'var(--bg2)', borderRadius: '3px', overflow: 'hidden', position: 'relative' }}>
         <div style={{ position: 'absolute', left: '50%', top: 0, width: '1px', height: '100%', background: 'var(--border)' }} />
@@ -90,16 +90,17 @@ function IMUPrinciplesResults({ onComplete }: { onComplete?: (score: number) => 
   const [submitted, setSubmitted] = useState(false);
 
   const toRad = (d: number) => (d * Math.PI) / 180;
-  const accX = Math.sin(toRad(rotY)) * 9.81;
+  const accX = Math.sin(toRad(rotY)) * Math.cos(toRad(rotX)) * 9.81;
   const accY = -Math.sin(toRad(rotX)) * 9.81;
   const accZ = Math.cos(toRad(rotX)) * Math.cos(toRad(rotY)) * 9.81;
 
-  const handleMouseDown = useCallback((e: React.MouseEvent) => {
+  const handleMouseDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     isDragging.current = true;
     lastPos.current = { x: e.clientX, y: e.clientY };
+    e.currentTarget.setPointerCapture(e.pointerId);
     e.preventDefault();
   }, []);
-  const handleMouseMove = useCallback((e: React.MouseEvent) => {
+  const handleMouseMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     if (!isDragging.current) return;
     const dx = e.clientX - lastPos.current.x;
     const dy = e.clientY - lastPos.current.y;
@@ -131,13 +132,13 @@ function IMUPrinciplesResults({ onComplete }: { onComplete?: (score: number) => 
       <div style={{ display: 'flex', gap: '24px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
         {/* 3D Box */}
         <div
-          style={{ perspective: '420px', cursor: 'grab', userSelect: 'none', flexShrink: 0 }}
-          onMouseDown={handleMouseDown}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
-          onMouseLeave={handleMouseUp}
+          style={{ perspective: '420px', cursor: 'grab', touchAction: 'none', userSelect: 'none', flexShrink: 0 }}
+          onPointerDown={handleMouseDown}
+          onPointerMove={handleMouseMove}
+          onPointerUp={handleMouseUp}
+          onPointerCancel={handleMouseUp}
         >
-          <div style={{ width: '160px', height: '160px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--card)', borderRadius: '12px', border: '1px solid var(--border)' }}>
+          <div className="lab-phone-row" style={{ width: '160px', height: '160px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--card)', borderRadius: '12px', border: '1px solid var(--border)' }}>
             <IMUBox3D rotX={rotX} rotY={rotY} />
           </div>
           <div style={{ textAlign: 'center', fontSize: '0.5625rem', color: 'var(--text3)', marginTop: '6px' }}>
@@ -257,12 +258,12 @@ function IMUPracticeBox(): React.JSX.Element {
   const lastPos = useRef({ x: 0, y: 0 });
 
   const toRad = (d: number) => (d * Math.PI) / 180;
-  const accX = Math.sin(toRad(rotY)) * 9.81;
+  const accX = Math.sin(toRad(rotY)) * Math.cos(toRad(rotX)) * 9.81;
   const accY = -Math.sin(toRad(rotX)) * 9.81;
   const accZ = Math.cos(toRad(rotX)) * Math.cos(toRad(rotY)) * 9.81;
 
-  const handleMouseDown = (e: React.MouseEvent) => { isDragging.current = true; lastPos.current = { x: e.clientX, y: e.clientY }; e.preventDefault(); };
-  const handleMouseMove = (e: React.MouseEvent) => {
+  const handleMouseDown = (e: React.PointerEvent<HTMLDivElement>) => { isDragging.current = true; lastPos.current = { x: e.clientX, y: e.clientY }; e.currentTarget.setPointerCapture(e.pointerId); e.preventDefault(); };
+  const handleMouseMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!isDragging.current) return;
     setRotY((r) => r + (e.clientX - lastPos.current.x) * 0.55);
     setRotX((r) => r + (e.clientY - lastPos.current.y) * 0.55);
@@ -272,10 +273,10 @@ function IMUPracticeBox(): React.JSX.Element {
 
   return (
     <div style={{ display: 'flex', gap: '20px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
-      <div style={{ perspective: '420px', cursor: 'grab', userSelect: 'none', flexShrink: 0 }}
-        onMouseDown={handleMouseDown} onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp} onMouseLeave={handleMouseUp}>
-        <div style={{ width: '140px', height: '140px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg2)', borderRadius: '12px', border: '1px solid var(--border)' }}>
+      <div style={{ perspective: '420px', cursor: 'grab', touchAction: 'none', userSelect: 'none', flexShrink: 0 }}
+        onPointerDown={handleMouseDown} onPointerMove={handleMouseMove}
+        onPointerUp={handleMouseUp} onPointerCancel={handleMouseUp}>
+        <div className="lab-phone-row" style={{ width: '140px', height: '140px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg2)', borderRadius: '12px', border: '1px solid var(--border)' }}>
           <IMUBox3D rotX={rotX} rotY={rotY} />
         </div>
       </div>
@@ -337,18 +338,18 @@ function E1IMUPrinciples(): React.JSX.Element {
           title="How IMU Sensors Work"
           body={`An Inertial Measurement Unit (IMU) is a miniaturized electronic device that measures motion and orientation in 3D space. The two core sensors inside every IMU are the accelerometer and gyroscope.
 
-The accelerometer measures linear acceleration along three orthogonal axes (X, Y, Z) in m/s². When the sensor is stationary, AccZ reads approximately 9.81 m/s² — the pull of gravity. Tilt the sensor and gravity projects onto different axes, enabling you to compute tilt angles. The gyroscope measures angular velocity (rate of rotation) around each axis in °/s. It tells you how fast the sensor is spinning, but not the absolute angle.
+The accelerometer measures linear acceleration along three orthogonal axes (X, Y, Z) in m/s². A stationary leveled accelerometer measures about 9.81 m/s² along its vertical axis. Rotating it redistributes that fixed vector across its axes. Tilt the sensor and gravity projects onto different axes, enabling you to compute tilt angles. The gyroscope measures angular velocity (rate of rotation) around each axis in °/s. It tells you how fast the sensor is spinning, but not the absolute angle.
 
 Modern gait IMUs like the BNO055 used in Kinetrax devices combine both sensors plus a magnetometer into a single chip — 6 or 9 degrees of freedom (DOF). They use MEMS (Micro-Electro-Mechanical Systems) technology: a tiny proof mass suspended inside a silicon chip deflects when accelerated, changing capacitance. The chip converts that to a voltage, then to a digital number at 100–1000 Hz.`}
-          statistic={{ value: '<$2', label: 'cost of a smartphone IMU — samples at 100–1000 Hz' }}
-          clinicalNote="IMU-based gait analysis can be performed anywhere — at home, in clinics, outdoors. This is a paradigm shift from tethered lab systems costing $100,000+. Kinetrax wearables use the BNO055 IMU on the foot to detect gait events in real time."
+
+
         />
       ),
     },
-    { id: 'predictions', name: 'Predictions', xpReward: 20, component: <IMUPredictions /> },
+    { id: 'predictions', name: 'Predictions', xpReward: 20, render: (reportScore) => <IMUPredictions onComplete={reportScore} /> },
     {
       id: 'materials', name: 'Materials', xpReward: 30,
-      component: <MaterialsStep requiredPlacements={[{ sensorId: 'imu-foot', zone: 'LEFT_FOOT' }]} />,
+      render: (reportScore) => <MaterialsStep onComplete={reportScore} requiredPlacements={[{ sensorId: 'imu-foot', zone: 'LEFT_FOOT' }]} />,
     },
     {
       id: 'protocol', name: 'Protocol', xpReward: 20,
@@ -363,11 +364,11 @@ Modern gait IMUs like the BNO055 used in Kinetrax devices combine both sensors p
     },
     {
       id: 'results', name: 'Results', xpReward: 100, minScore: 60,
-      component: <IMUPrinciplesResults />,
+      render: (reportScore) => <IMUPrinciplesResults onComplete={reportScore} />,
     },
     {
-      id: 'practice', name: 'Practice', xpReward: 50, minScore: 40,
-      component: <PracticeStep simulationComponent={<IMUPracticeBox />} timeLimitSeconds={60} minScore={40} />,
+      id: 'practice', name: 'Practice', xpReward: 50,
+      component: <PracticeStep simulationComponent={<IMUPracticeBox />} />,
     },
     {
       id: 'reflection', name: 'Reflection', xpReward: 20,
@@ -385,7 +386,7 @@ Modern gait IMUs like the BNO055 used in Kinetrax devices combine both sensors p
         <SummaryStep
           experimentTitle="How IMU Sensors Work"
           keyFormula="AccZ = 9.81 m/s² (vertical/gravity) | AccX = forward | AccY = lateral | Gyro = rotation rate (°/s)"
-          keyConcept="A 6-DOF IMU combines a 3-axis accelerometer (measures gravity + linear acceleration in m/s²) and a 3-axis gyroscope (measures angular velocity in °/s). MEMS technology makes these sensors tiny, cheap (<$2), and fast (100–1000 Hz) — enabling wearable gait analysis anywhere."
+          keyConcept="A 6-DOF IMU combines a 3-axis accelerometer (measures gravity + linear acceleration in m/s²) and a 3-axis gyroscope (measures angular velocity in °/s). Sensor range, sample rate, and mounting affect gait measurements."
           badgeId="sensor-novice"
           moduleId="m4"
           expId="imu-principles"

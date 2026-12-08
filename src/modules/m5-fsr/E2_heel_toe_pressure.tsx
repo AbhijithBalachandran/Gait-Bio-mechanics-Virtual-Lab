@@ -1,10 +1,9 @@
 // src/modules/m5-fsr/E2_heel_toe_pressure.tsx
-import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useState } from 'react';
 import ExperimentShell, { StepConfig } from '../../components/ExperimentShell';
 import PredictionsStep, { PredictionQuestion } from '../../steps/PredictionsStep';
 import SummaryCard from '../../components/SummaryCard';
-import SignalPlot, { SignalChannel } from '../../components/SignalPlot';
+import SignalPlot from '../../components/SignalPlot';
 
 /* ═══════════════════════════════════════════════════════
    Step 1: Theory
@@ -14,14 +13,14 @@ function TheoryStep(): React.JSX.Element {
     <div className="prose">
       <h2>Heel to Toe Pressure Sequence</h2>
       <p>
-        During normal walking, pressure travels from the heel to the toe in a predictable sequence:
+        In this example of rearfoot-first walking, load progresses toward the forefoot:
         <strong> Heel contact → lateral midfoot → metatarsal heads → hallux (big toe) push-off.</strong>
       </p>
       <p>
         This medial-lateral-distal progression is called the <strong>Center of Pressure (CoP) trajectory</strong>.
       </p>
       <p>
-        <strong>Statistic:</strong> Peak plantar pressure under the first metatarsal is ~300 kPa during normal walking.
+        <strong>Statistic:</strong> Plantar pressure depends on force and contact area, which vary across the foot and between people.
       </p>
       <p>
         <strong>Clinical Note:</strong> Abnormal CoP trajectory can indicate conditions like flatfoot (pes planus), high arch (pes cavus), or neurological dysfunction.
@@ -44,7 +43,7 @@ const PREDICTIONS: PredictionQuestion[] = [
   },
   {
     id: 'e2-p2',
-    question: 'Push-off pressure is highest under?',
+    question: 'Which toe commonly contributes to push-off in this illustrated example?',
     options: ['Heel', 'Midfoot', 'Big Toe', 'Little Toe'],
     correctIndex: 2,
     explanation: 'The hallux (big toe) bears significant load during terminal stance for push-off.',
@@ -63,125 +62,61 @@ const PREDICTIONS: PredictionQuestion[] = [
 /* ═══════════════════════════════════════════════════════
    Step 3: Interactive Heatmap
    ═══════════════════════════════════════════════════════ */
+const ZONES = [
+  { label: 'Heel', x: 49, y: 84, peak: 12, width: 10, color: '#ffa940' },
+  { label: 'Lateral midfoot', x: 30, y: 61, peak: 31, width: 13, color: '#52e5a0' },
+  { label: 'Metatarsals', x: 48, y: 35, peak: 50, width: 13, color: '#4f8cff' },
+  { label: 'Hallux', x: 65, y: 14, peak: 69, width: 10, color: '#b986ff' },
+] as const;
+
 function InteractiveHeatmap({ onComplete }: { onComplete: (score: number) => void }): React.JSX.Element {
-  const [time, setTime] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  
-  // Sequence drawing game
-  const [drawnSequence, setDrawnSequence] = useState<number[]>([]);
-  const correctSequence = [1, 2, 3, 4]; // Heel -> Lateral Midfoot -> Metatarsals -> Hallux
-  const targetCompleted = drawnSequence.length === correctSequence.length;
-
-  useEffect(() => {
-    let t: number;
-    if (playing) {
-      t = window.setInterval(() => {
-        setTime((prev) => (prev + 0.05) % 2); // 2 second cycle
-      }, 50);
-    }
-    return () => clearInterval(t);
-  }, [playing]);
-
-  const generateFSRSignals = (): SignalChannel[] => {
-    const sr = 20; // 20hz for simulation
-    const totalSamples = 40; // 2 seconds
-    const dataH = [];
-    const dataT = [];
-    
-    for (let i = 0; i < totalSamples; i++) {
-      const t = i / sr;
-      // Heel peaks around 0.2s, lasts until 0.8s
-      let h = Math.max(0, Math.sin(t * Math.PI) * 100);
-      if (t > 1) h = 0;
-      
-      // Toe starts around 0.6s, peaks at 1.0s, ends at 1.2s
-      let toe = 0;
-      if (t > 0.5 && t < 1.3) {
-        toe = Math.max(0, Math.sin((t - 0.5) * Math.PI * 1.25) * 120);
-      }
-      dataH.push(h);
-      dataT.push(toe);
-    }
-
-    return [
-      { id: 'fsrHeel', label: 'Heel FSR', data: dataH, color: '#ffa940', visible: true },
-      { id: 'fsrToe', label: 'Toe FSR', data: dataT, color: '#52e5a0', visible: true }
-    ];
-  };
-
-  const currentSample = Math.floor(time * 20);
-
-  const handleZoneClick = (zoneId: number) => {
-    if (targetCompleted) return;
-    setDrawnSequence(prev => [...prev, zoneId]);
-  };
-
-  const checkSequence = () => {
-    if (!targetCompleted) return;
-    const isCorrect = drawnSequence.every((val, index) => val === correctSequence[index]);
-    onComplete(isCorrect ? 100 : 0);
-  };
-
-  useEffect(() => {
-    if (targetCompleted) checkSequence();
-  }, [targetCompleted]);
-
+  const [frame, setFrame] = useState(12);
+  const [sequence, setSequence] = useState<number[]>([]);
+  const [checked, setChecked] = useState(false);
+  const traces = ZONES.map((zone) => Array.from({ length: 100 }, (_, i) =>
+    i < 80 ? Math.exp(-(((i - zone.peak) / zone.width) ** 2)) : 0));
+  const loads = traces.map((trace) => trace[frame]);
+  const total = loads.reduce((sum, load) => sum + load, 0);
+  const center = (axis: 'x' | 'y') => ZONES.reduce((sum, zone, i) => sum + zone[axis] * loads[i], 0) / total;
+  const expected = traces.map((trace) => trace.indexOf(Math.max(...trace)));
+  const order = expected.map((peak, id) => ({ peak, id })).sort((a, b) => a.peak - b.peak);
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h2>Center of Pressure Trajectory</h2>
-        <button className="btn-primary" onClick={() => setPlaying(!playing)}>
-          {playing ? '⏸ Pause' : '▶️ Play Animation'}
-        </button>
+    <div className="lab-stack">
+      <h2>Trace the center of pressure</h2>
+      <p>Scrub the recording and select the zones in the order their load peaks. The white marker is the load-weighted center. In this schematic all sensors have the same area.</p>
+      <div style={{ width: 170, height: 245, maxWidth: '100%', position: 'relative', border: '1px solid var(--border)', borderRadius: '45%' }} aria-label="Plantar load map">
+        {ZONES.map((zone, i) => <span key={zone.label} title={zone.label} style={{
+          position: 'absolute', left: `${zone.x}%`, top: `${zone.y}%`, width: 32, height: 32,
+          borderRadius: '50%', transform: 'translate(-50%, -50%)', background: zone.color, opacity: .18 + .82 * loads[i],
+        }} />)}
+        {total > .01 && <span title="Center of pressure" style={{
+          position: 'absolute', left: `${center('x')}%`, top: `${center('y')}%`, width: 10, height: 10,
+          borderRadius: '50%', transform: 'translate(-50%, -50%)', background: 'white',
+        }} />}
       </div>
-
-      <div style={{ display: 'flex', gap: '24px' }}>
-        {/* Foot SVG with Zones */}
-        <div style={{ flex: '0 0 300px', display: 'flex', flexDirection: 'column', alignItems: 'center', background: 'var(--bg2)', padding: '16px', borderRadius: '12px' }}>
-          <p style={{ fontSize: '0.8rem', color: 'var(--text2)', marginBottom: '8px' }}>
-            Click zones in the correct CoP sequence
-          </p>
-          <div style={{ position: 'relative', width: '120px', height: '280px', border: '1px solid var(--border)', borderRadius: '60px', overflow: 'hidden' }}>
-            {/* Foot outline approximation */}
-            <div onClick={() => handleZoneClick(1)} style={{ position: 'absolute', bottom: '10px', left: '30px', width: '60px', height: '60px', borderRadius: '50%', background: drawnSequence.includes(1) ? '#ffa940' : (time > 0.1 && time < 0.6 ? '#ffa94080' : 'rgba(255,255,255,0.1)'), cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid var(--border)' }}>Heel</div>
-            <div onClick={() => handleZoneClick(2)} style={{ position: 'absolute', bottom: '80px', left: '15px', width: '40px', height: '70px', borderRadius: '20px', background: drawnSequence.includes(2) ? '#52e5a0' : (time > 0.4 && time < 0.8 ? '#52e5a080' : 'rgba(255,255,255,0.1)'), cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid var(--border)' }}>Lat</div>
-            <div onClick={() => handleZoneClick(3)} style={{ position: 'absolute', top: '70px', left: '20px', width: '80px', height: '50px', borderRadius: '25px', background: drawnSequence.includes(3) ? '#4f8cff' : (time > 0.6 && time < 1.0 ? '#4f8cff80' : 'rgba(255,255,255,0.1)'), cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid var(--border)' }}>Meta</div>
-            <div onClick={() => handleZoneClick(4)} style={{ position: 'absolute', top: '10px', right: '20px', width: '40px', height: '50px', borderRadius: '50%', background: drawnSequence.includes(4) ? '#ff5252' : (time > 0.8 && time < 1.2 ? '#ff525280' : 'rgba(255,255,255,0.1)'), cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid var(--border)' }}>Toe</div>
-          </div>
-          <button className="btn-ghost" onClick={() => setDrawnSequence([])} style={{ marginTop: '12px' }}>
-            Reset Pattern
-          </button>
-        </div>
-
-        {/* Signals */}
-        <div style={{ flex: 1 }}>
-          <SignalPlot
-            channels={generateFSRSignals()}
-            sampleRate={20}
-            windowSeconds={2}
-            currentSample={currentSample}
-            height={260}
-          />
-        </div>
+      <label>Sample {frame} of 100
+        <input type="range" min={0} max={99} value={frame} onChange={(event) => setFrame(Number(event.target.value))} />
+      </label>
+      <SignalPlot channels={ZONES.map((zone, i) => ({ id: zone.label, label: zone.label, color: zone.color, data: traces[i], visible: true }))}
+        sampleRate={100} windowSeconds={1} currentSample={frame} />
+      <div className="lab-actions">
+        {ZONES.map((zone, i) => <button type="button" className="btn-secondary" key={zone.label} disabled={checked || sequence.includes(i)}
+          onClick={() => setSequence([...sequence, i])}>{zone.label}</button>)}
       </div>
-      
-      {targetCompleted && (
-        <div style={{ padding: '16px', background: 'var(--bg2)', borderRadius: '8px' }}>
-          {drawnSequence.every((v, i) => v === correctSequence[i]) 
-            ? '✅ Correct Sequence! Heel → Lateral → Metatarsals → Hallux.' 
-            : '❌ Incorrect Sequence. Try again.'}
-        </div>
-      )}
+      <p>Selected order: {sequence.map((i) => ZONES[i].label).join(' → ') || 'none'}</p>
+      <div className="lab-actions">
+        <button type="button" className="btn-secondary" disabled={checked || !sequence.length} onClick={() => setSequence([])}>Reset sequence</button>
+        <button type="button" className="btn-primary" disabled={checked || sequence.length !== ZONES.length} onClick={() => {
+          setChecked(true);
+          onComplete(100 * sequence.filter((zone, i) => zone === order[i].id).length / order.length);
+        }}>Check order</button>
+      </div>
+      {checked && <p>Reference order: {order.map(({ id }) => ZONES[id].label).join(' → ')}.</p>}
     </div>
   );
 }
 
-/* ═══════════════════════════════════════════════════════
-   Main Experiment Component
-   ═══════════════════════════════════════════════════════ */
 export default function E2HeelToePressure(): React.JSX.Element {
-  const [interactiveScore, setInteractiveScore] = useState<number>(0);
-  const [predictionsScore, setPredictionsScore] = useState<number>(0);
 
   const steps: StepConfig[] = [
     {
@@ -194,13 +129,14 @@ export default function E2HeelToePressure(): React.JSX.Element {
       id: 'predictions',
       name: 'Predictions',
       xpReward: 50,
-      component: <PredictionsStep questions={PREDICTIONS} onComplete={setPredictionsScore} />,
+      render: (reportScore) => <PredictionsStep questions={PREDICTIONS} onComplete={reportScore} />,
     },
     {
       id: 'interactive',
       name: 'Pressure Maps',
       xpReward: 100,
-      component: <InteractiveHeatmap onComplete={setInteractiveScore} />,
+      minScore: 60,
+      render: (reportScore) => <InteractiveHeatmap onComplete={reportScore} />,
     },
     {
       id: 'summary',
@@ -209,9 +145,8 @@ export default function E2HeelToePressure(): React.JSX.Element {
       component: (
         <SummaryCard
           experimentTitle="Heel-Toe Pressure Sequence"
-          keyFormula="CoP = Medial-Lateral progression over Time"
+          keyFormula="Center of pressure = load-weighted average of sensor positions"
           keyConcept="The typical path of pressure moves from the heel, along the lateral midfoot, across the metatarsals, and finally off the big toe."
-          score={Math.round((predictionsScore + interactiveScore) / 2) || 100}
           badgeId="pressure-detective"
           moduleId="m5"
         />

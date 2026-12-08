@@ -189,21 +189,7 @@ export function detectGaitPhases(
     const t = i / sampleRate;
     const phase = (t * f) % 1;
 
-    if (phase < 0.05) {
-      phases[i] = GaitPhase.HeelStrike;
-    } else if (phase < 0.15) {
-      phases[i] = GaitPhase.FootFlat;
-    } else if (phase < 0.35) {
-      phases[i] = GaitPhase.MidStance;
-    } else if (phase < 0.50) {
-      phases[i] = GaitPhase.HeelOff;
-    } else if (phase < 0.62) {
-      phases[i] = GaitPhase.ToeOff;
-    } else if (phase < 0.82) {
-      phases[i] = GaitPhase.MidSwing;
-    } else {
-      phases[i] = GaitPhase.TerminalSwing;
-    }
+    phases[i] = phaseAt(phase, .6);
 
     // Refine with sensor data when available
     if (fsrHeel[i] > 0.5 && accZ[i] > 11) {
@@ -220,22 +206,59 @@ export function detectGaitPhases(
    Phase color map
    ═══════════════════════════════════════════════════════ */
 
+export const GAIT_PHASES = [
+  GaitPhase.HeelStrike, GaitPhase.FootFlat, GaitPhase.MidStance, GaitPhase.HeelOff,
+  GaitPhase.ToeOff, GaitPhase.InitialSwing, GaitPhase.MidSwing, GaitPhase.TerminalSwing,
+] as const;
+
+const PHASE_START = [0, .02, .10, .30, .50, .60, .73, .87] as const;
+
+export function phaseAt(fraction: number, stance: number): GaitPhase {
+  const x = fraction < stance ? .6 * fraction / stance : .6 + .4 * (fraction - stance) / (1 - stance);
+  const next = PHASE_START.findIndex((boundary) => x < boundary);
+  return GAIT_PHASES[next < 0 ? GAIT_PHASES.length - 1 : next - 1];
+}
+
 export const PHASE_COLORS: Record<GaitPhase, string> = {
   [GaitPhase.HeelStrike]: '#4f8cff',
   [GaitPhase.FootFlat]: '#00d4aa',
   [GaitPhase.MidStance]: '#52e5a0',
   [GaitPhase.HeelOff]: '#ffa940',
   [GaitPhase.ToeOff]: '#ff5252',
+  [GaitPhase.InitialSwing]: '#d784ff',
   [GaitPhase.MidSwing]: '#a855f7',
   [GaitPhase.TerminalSwing]: '#6366f1',
 };
 
 export const PHASE_LABELS: Record<GaitPhase, string> = {
-  [GaitPhase.HeelStrike]: 'Heel Strike',
-  [GaitPhase.FootFlat]: 'Foot Flat',
+  [GaitPhase.HeelStrike]: 'Initial contact',
+  [GaitPhase.FootFlat]: 'Loading response',
   [GaitPhase.MidStance]: 'Mid Stance',
-  [GaitPhase.HeelOff]: 'Heel Off',
-  [GaitPhase.ToeOff]: 'Toe Off',
-  [GaitPhase.MidSwing]: 'Mid Swing',
+  [GaitPhase.HeelOff]: 'Terminal stance',
+  [GaitPhase.ToeOff]: 'Pre-swing',
+  [GaitPhase.InitialSwing]: 'Initial swing',
+  [GaitPhase.MidSwing]: 'Mid-swing',
   [GaitPhase.TerminalSwing]: 'Terminal Swing',
 };
+
+/** Contiguous runs of contact as sample intervals with exclusive end indices. */
+export function contactIntervals(contact: readonly boolean[]): { start: number; end: number }[] {
+  const intervals: { start: number; end: number }[] = [];
+  let start = -1;
+  for (let i = 0; i <= contact.length; i++) {
+    if (contact[i] && start < 0) start = i;
+    if (!contact[i] && start >= 0) {
+      intervals.push({ start, end: i });
+      start = -1;
+    }
+  }
+  return intervals;
+}
+
+export function extremeIndex(samples: readonly number[], start: number, end: number, mode: 'min' | 'max'): number {
+  let best = Math.min(samples.length - 1, Math.max(0, start));
+  for (let i = best + 1; i < Math.min(samples.length, end); i++) {
+    if (mode === 'min' ? samples[i] < samples[best] : samples[i] > samples[best]) best = i;
+  }
+  return best;
+}

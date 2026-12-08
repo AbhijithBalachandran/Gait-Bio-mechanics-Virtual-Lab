@@ -1,5 +1,6 @@
 // src/components/HumanModel.tsx
 import React, { useState, useCallback, useRef, useMemo } from 'react';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Line } from 'react-chartjs-2';
 import {
@@ -10,10 +11,15 @@ import {
   CategoryScale,
   Filler,
 } from 'chart.js';
-import { generateGaitData, type GaitInput, type GaitData } from '../engine/syntheticGait';
+import { generateGaitData, getGaitParameters, type GaitInput, type GaitData } from '../engine/syntheticGait';
+import { createGaitCsv } from '../engine/gaitCsv';
 import { useGameState } from '../context/GameState';
 
 ChartJS.register(LineElement, PointElement, LinearScale, CategoryScale, Filler);
+
+const csvExport = registerPlugin<{
+  save(options: { filename: string; csv: string }): Promise<{ saved: boolean }>;
+}>('CsvExport');
 
 /* ═══════════════════════════════════════════════════════
    Types
@@ -23,6 +29,7 @@ interface HumanModelProps {
   requiredSensors?: string[];
   onDataGenerated?: (data: GaitData) => void;
   compact?: boolean;
+  initialInput?: GaitInput;
 }
 
 type DropZone = 'LEFT_FOOT' | 'LEFT_SHANK' | 'LEFT_THIGH' | 'R_HEEL' | 'R_TOE';
@@ -65,58 +72,61 @@ type PathologyOption = 'normal' | 'parkinsonian' | 'hemiplegic' | 'antalgic';
    Component
    ═══════════════════════════════════════════════════════ */
 
-function HumanModel({ requiredSensors, onDataGenerated, compact = false }: HumanModelProps): React.JSX.Element {
+function HumanModel({ requiredSensors, onDataGenerated, compact = false, initialInput }: HumanModelProps): React.JSX.Element {
   const { setGaitData } = useGameState();
 
   // Form state
   const [name, setName] = useState<string>('');
-  const [height, setHeight] = useState<number>(170);
-  const [weight, setWeight] = useState<number>(70);
-  const [gender, setGender] = useState<'male' | 'female' | 'other'>('male');
-  const [age, setAge] = useState<number>(25);
-  const [distance, setDistance] = useState<number>(10);
+  const [height, setHeight] = useState(initialInput?.height_cm ?? 170);
+  const [weight, setWeight] = useState(initialInput?.weight_kg ?? 70);
+  const [gender, setGender] = useState<'male' | 'female' | 'other'>(initialInput?.gender ?? 'male');
+  const [age, setAge] = useState(initialInput?.age ?? 25);
+  const [distance, setDistance] = useState(initialInput?.distance_m ?? 10);
   const [distanceUnit, setDistanceUnit] = useState<'m' | 'km'>('m');
-  const [noiseLevel, setNoiseLevel] = useState<number>(0.2);
-  const [pathology, setPathology] = useState<PathologyOption>('normal');
+  const [noiseLevel, setNoiseLevel] = useState(initialInput?.noise ?? .2);
+  const [pathology, setPathology] = useState<PathologyOption>(initialInput?.pathology ?? 'normal');
 
   // Sensor placement state
-  const [placements, setPlacements] = useState<Record<string, DropZone | null>>({});
+  const [placements, setPlacements] = useState<Record<string, DropZone | null>>(() =>
+    initialInput ? Object.fromEntries(SENSORS.filter((sensor) => requiredSensors?.includes(sensor.id)).map((sensor) => [sensor.id, sensor.validZone])) : {}
+  );
   const [draggedSensor, setDraggedSensor] = useState<string | null>(null);
   const [activeSensor, setActiveSensor] = useState<string | null>(null);
   const [dropError, setDropError] = useState<{ zone: DropZone; message: string } | null>(null);
   const [dropSuccess, setDropSuccess] = useState<DropZone | null>(null);
 
   // Generated data
-  const [generatedData, setGeneratedData] = useState<GaitData | null>(null);
+  const [generatedData, setGeneratedData] = useState<GaitData | null>(() => {
+    if (!initialInput) return null;
+    try { return generateGaitData(initialInput); } catch { return null; }
+  });
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportMessage, setExportMessage] = useState('');
+  const [generationError, setGenerationError] = useState('');
 
   const svgRef = useRef<SVGSVGElement>(null);
 
-  // ── Derived values ──
-  const derivedValues = useMemo(() => {
-    const heightM = height / 100;
-    const isMale = gender === 'male';
-    let stepLen = isMale ? 0.413 * heightM : 0.413 * heightM * 0.94;
-    if (age > 60) stepLen *= 1 - (age - 60) * 0.003;
-    const strideLen = 2 * stepLen;
-    const baseCadence = isMale ? 117 : 121;
-    const cadence = baseCadence;
-    const speed = (cadence * stepLen) / 60;
-    const distM = distanceUnit === 'km' ? distance * 1000 : distance;
-    const totalStrides = Math.ceil(distM / strideLen);
-    const duration = totalStrides * (60 / (cadence / 2));
-    const durMin = Math.floor(duration / 60);
-    const durSec = Math.round(duration % 60);
-
-    return {
-      stepLength: (stepLen * 100).toFixed(1),
-      strideLength: (strideLen * 100).toFixed(1),
-      cadence: cadence.toFixed(0),
-      speed: speed.toFixed(2),
-      duration: `${durMin}m ${durSec}s`,
-      totalStrides: totalStrides.toString(),
-    };
-  }, [height, weight, gender, age, distance, distanceUnit]);
+  const input: GaitInput = {
+    height_cm: height,
+    weight_kg: weight,
+    gender,
+    age,
+    distance_m: distanceUnit === 'km' ? distance * 1000 : distance,
+    noise: noiseLevel,
+    pathology,
+    seed: height * 100 + weight * 10 + age,
+    segment: requiredSensors?.includes('imu-foot') ? 'foot'
+      : requiredSensors?.includes('imu-shank') ? 'shank'
+      : requiredSensors?.includes('imu-thigh') ? 'thigh' : 'foot',
+  };
+  let preview;
+  let inputError = '';
+  try {
+    preview = getGaitParameters(input);
+  } catch (error) {
+    inputError = error instanceof Error ? error.message : 'Check the recording inputs.';
+  }
 
   // ── Sensor drag handlers ──
   const handleDragStart = useCallback((sensorId: string): void => {
@@ -154,39 +164,59 @@ function HumanModel({ requiredSensors, onDataGenerated, compact = false }: Human
   }, [placements, requiredSensors]);
 
   // ── Generate data ──
-  const handleGenerate = useCallback((): void => {
+  function handleGenerate(): void {
     setIsGenerating(true);
-    const distM = distanceUnit === 'km' ? distance * 1000 : distance;
+    setExportMessage('');
+    setGenerationError('');
+    window.setTimeout(() => {
+      try {
+        const data = generateGaitData(input);
+        setGeneratedData(data);
+        setGaitData({
+          strideLength: data.params.strideLength,
+          cadence: data.params.cadence,
+          velocity: data.params.speed,
+          stancePercent: data.params.stanceRatio * 100,
+          swingPercent: data.params.swingRatio * 100,
+          hipAngles: data.signals.hipAngle.slice(0, 200).map((value, i) => ({ time: i / data.sampleRate, value })),
+          kneeAngles: data.signals.kneeAngle.slice(0, 200).map((value, i) => ({ time: i / data.sampleRate, value })),
+          ankleAngles: data.signals.ankleAngle.slice(0, 200).map((value, i) => ({ time: i / data.sampleRate, value })),
+        });
+        onDataGenerated?.(data);
+      } catch (error) {
+        setGenerationError(error instanceof Error ? error.message : 'The simulation could not be generated.');
+      } finally {
+        setIsGenerating(false);
+      }
+    }, 0);
+  }
 
-    const input: GaitInput = {
-      height_cm: height,
-      weight_kg: weight,
-      gender,
-      age,
-      distance_m: distM,
-      noise: noiseLevel,
-      pathology,
-      seed: height * 100 + weight * 10 + age,
-    };
+  async function downloadGaitCsv(data: GaitData): Promise<void> {
+    setExportMessage('');
+    setIsExporting(true);
+    try {
+      const filename = `synthetic-gait-${data.input.pathology ?? 'normal'}.csv`;
+      const csv = createGaitCsv(data);
+      if (Capacitor.getPlatform() === 'android') {
+        const { saved } = await csvExport.save({ filename, csv: await csv.text() });
+        if (saved) setExportMessage('CSV saved.');
+        return;
+      }
 
-    // Simulate brief generation delay
-    setTimeout(() => {
-      const data = generateGaitData(input);
-      setGeneratedData(data);
-      setGaitData({
-        strideLength: data.params.strideLength,
-        cadence: data.params.cadence,
-        velocity: data.params.speed,
-        stancePercent: data.params.stanceRatio * 100,
-        swingPercent: data.params.swingRatio * 100,
-        hipAngles: data.signals.hipAngle.slice(0, 200).map((v, i) => ({ time: i / 100, value: v })),
-        kneeAngles: data.signals.kneeAngle.slice(0, 200).map((v, i) => ({ time: i / 100, value: v })),
-        ankleAngles: data.signals.ankleAngle.slice(0, 200).map((v, i) => ({ time: i / 100, value: v })),
-      });
-      onDataGenerated?.(data);
-      setIsGenerating(false);
-    }, 600);
-  }, [height, weight, gender, age, distance, distanceUnit, noiseLevel, pathology, setGaitData, onDataGenerated]);
+      const url = URL.createObjectURL(csv);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      setExportMessage(error instanceof Error ? error.message : 'The CSV could not be saved.');
+    } finally {
+      setIsExporting(false);
+    }
+  }
 
   // ── Sparkline helper ──
   const makeSparkline = useCallback(
@@ -241,7 +271,7 @@ function HumanModel({ requiredSensors, onDataGenerated, compact = false }: Human
       }}
     >
       {/* ── Left: Form ── */}
-      <div style={{ flex: '0 0 280px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+      <div style={{ flex: '1 0 240px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
         <h4 style={{ fontSize: '0.875rem', color: 'var(--accent)' }}>Subject Parameters</h4>
 
         {/* Name */}
@@ -351,7 +381,7 @@ function HumanModel({ requiredSensors, onDataGenerated, compact = false }: Human
         </label>
 
         {/* Derived Preview */}
-        <div
+        {preview && <div
           style={{
             background: 'var(--card)',
             borderRadius: '8px',
@@ -363,23 +393,23 @@ function HumanModel({ requiredSensors, onDataGenerated, compact = false }: Human
             lineHeight: 1.8,
           }}
         >
-          <div>Step Length: <span style={{ color: 'var(--teal)' }}>{derivedValues.stepLength} cm</span></div>
-          <div>Stride Length: <span style={{ color: 'var(--teal)' }}>{derivedValues.strideLength} cm</span></div>
-          <div>Cadence: <span style={{ color: 'var(--accent)' }}>{derivedValues.cadence} spm</span></div>
-          <div>Speed: <span style={{ color: 'var(--accent)' }}>{derivedValues.speed} m/s</span></div>
-          <div>Duration: <span style={{ color: 'var(--amber)' }}>{derivedValues.duration}</span></div>
-          <div>Total Strides: <span style={{ color: 'var(--amber)' }}>{derivedValues.totalStrides}</span></div>
-        </div>
+          <div>Step Length: <span style={{ color: 'var(--teal)' }}>{(preview.stepLength * 100).toFixed(1)} cm</span></div>
+          <div>Stride Length: <span style={{ color: 'var(--teal)' }}>{(preview.strideLength * 100).toFixed(1)} cm</span></div>
+          <div>Cadence: <span style={{ color: 'var(--accent)' }}>{preview.cadence.toFixed(1)} spm</span></div>
+          <div>Speed: <span style={{ color: 'var(--accent)' }}>{preview.speed.toFixed(2)} m/s</span></div>
+          <div>Duration: <span style={{ color: 'var(--amber)' }}>{preview.duration.toFixed(1)} s</span></div>
+          <div>Total Strides: <span style={{ color: 'var(--amber)' }}>{preview.totalStrides}</span></div>
+        </div>}
       </div>
 
       {/* ── Center: SVG Body ── */}
-      <div style={{ flex: '0 0 300px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px' }}>
+      <div style={{ flex: '1 0 240px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px' }}>
         <svg
           ref={svgRef}
           viewBox="0 0 300 460"
           width={300}
           height={compact ? 360 : 460}
-          style={{ background: 'transparent' }}
+          style={{ maxWidth: '100%', height: 'auto', maxHeight: compact ? 360 : 460 }}
         >
           {/* Body silhouette */}
           <g transform={`translate(150, 40) scale(${bodyScale})`}>
@@ -541,17 +571,36 @@ function HumanModel({ requiredSensors, onDataGenerated, compact = false }: Human
       <div style={{ flex: 1, minWidth: '240px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
         <button
           className="btn-primary"
-          disabled={!allPlaced || isGenerating}
+          disabled={!allPlaced || Boolean(inputError) || isGenerating || isExporting}
           onClick={handleGenerate}
           style={{ width: '100%', padding: '12px', fontSize: '0.875rem', borderRadius: '10px' }}
         >
           {isGenerating ? '⚙ Generating...' : 'Generate My Gait Data →'}
         </button>
 
+        {(inputError || generationError) && <p role="alert">{inputError || generationError}</p>}
+
         {!allPlaced && (
           <p style={{ fontSize: '0.75rem', color: 'var(--text3)', textAlign: 'center' }}>
             Place all sensors on the body to generate data
           </p>
+        )}
+
+        {generatedData && (
+          <div>
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={isGenerating || isExporting}
+              onClick={() => downloadGaitCsv(generatedData)}
+            >
+              {isExporting ? 'Saving CSV…' : 'Download synthetic signals (CSV)'}
+            </button>
+            <p style={{ fontSize: '0.75rem', color: 'var(--text2)', margin: '6px 0 0' }}>
+              Latest simulation · {generatedData.nSamples.toLocaleString()} samples at {generatedData.sampleRate} Hz
+            </p>
+            {exportMessage && <p role="status">{exportMessage}</p>}
+          </div>
         )}
 
         {/* Sparklines */}

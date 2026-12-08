@@ -2,6 +2,7 @@
 import React from 'react';
 import {
   createBrowserRouter,
+  createHashRouter,
   RouterProvider,
   Outlet,
   Link,
@@ -12,6 +13,8 @@ import Home from './pages/Home';
 import ModulePage from './pages/ModulePage';
 import Dashboard from './pages/Dashboard';
 import { useGameState } from './context/GameState';
+import { getExperimentsByModule } from './data/experiments';
+import { modulePrerequisite } from './data/modules';
 
 /* ═══════════════════════════════════════════════════════
    Layout
@@ -260,15 +263,21 @@ const EXPERIMENT_MAP: Record<string, React.ComponentType> = {
 };
 
 function ExperimentPage(): React.JSX.Element {
-  const { expId } = useParams<{ moduleId: string; expId: string }>();
+  const { moduleId, expId } = useParams<{ moduleId: string; expId: string }>();
+  const { completedExperiments } = useGameState();
+  const experiments = getExperimentsByModule(moduleId ?? '');
+  const index = experiments.findIndex((experiment) => experiment.id === expId);
+  const previous = experiments[index - 1];
+  const completed = new Set(completedExperiments);
+  const prerequisite = modulePrerequisite(moduleId ?? '', completed) ?? (previous && !completed.has(previous.id) ? previous.title : null);
   const Component = expId ? EXPERIMENT_MAP[expId] : undefined;
 
-  if (!Component) {
+  if (!Component || index < 0 || prerequisite) {
     return (
       <div className="container" style={{ padding: '48px 24px', textAlign: 'center' }}>
-        <h2 style={{ marginBottom: '16px' }}>🔬 Experiment Coming Soon</h2>
+        <h2 style={{ marginBottom: '16px' }}>{index >= 0 && prerequisite ? 'Experiment locked' : 'Experiment unavailable'}</h2>
         <p style={{ color: 'var(--text2)', marginBottom: '20px' }}>
-          This experiment module is under development.
+          {index >= 0 && prerequisite ? `Complete ${prerequisite} first.` : 'Choose an experiment from the Lab.'}
         </p>
         <Link
           to="/"
@@ -289,14 +298,15 @@ function ExperimentPage(): React.JSX.Element {
     );
   }
 
-  return <Component />;
+  return <Component key={expId} />;
 }
 
 /* ═══════════════════════════════════════════════════════
    Router
    ═══════════════════════════════════════════════════════ */
 
-const router = createBrowserRouter([
+const createRouter = import.meta.env.BASE_URL === '/' ? createBrowserRouter : createHashRouter;
+const router = createRouter([
   {
     path: '/',
     element: <RootLayout />,

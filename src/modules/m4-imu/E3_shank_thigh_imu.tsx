@@ -1,6 +1,7 @@
 // src/modules/m4-imu/E3_shank_thigh_imu.tsx
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useLabSimulation } from '../../hooks/useLabSimulation';
+import { motion } from 'framer-motion';
 import ExperimentShell, { type StepConfig } from '../../components/ExperimentShell';
 import ContextStep from '../../steps/ContextStep';
 import MaterialsStep from '../../steps/MaterialsStep';
@@ -10,8 +11,6 @@ import ReflectionStep from '../../steps/ReflectionStep';
 import SummaryStep from '../../steps/SummaryStep';
 import QuizEngine, { type QuizQuestion } from '../../components/QuizEngine';
 import SignalPlot, { type SignalChannel } from '../../components/SignalPlot';
-import { generateGaitData } from '../../engine/syntheticGait';
-import { applyLowPassFilter, addSensorNoise } from '../../engine/imuSimulator';
 
 /* ═══════════════════════════════════════════════════════
    Experiment 3 — IMU Placement Comparison
@@ -22,26 +21,16 @@ import { applyLowPassFilter, addSensorNoise } from '../../engine/imuSimulator';
 /* ── Generate placement-specific signals ── */
 
 function usePlacementSignals() {
+  const simulate = useLabSimulation();
   return useMemo(() => {
-    const base = generateGaitData({ height_cm: 170, weight_kg: 70, gender: 'male', age: 25, distance_m: 10, speed_ms: 1.2, noise: 0, seed: 800 });
-    const accZ = base.signals.accZ;
+    const subject = { height_cm: 170, weight_kg: 70, gender: 'male' as const, age: 25, distance_m: 10, seed: 800 };
+    const foot = simulate(subject, { segment: 'foot' });
+    const shank = simulate(subject, { segment: 'shank' });
+    const thigh = simulate(subject, { segment: 'thigh' });
+    return { footAccZ: foot.signals.accZ, shankAccZ: shank.signals.accZ, thighAccZ: thigh.signals.accZ,
+      sampleRate: foot.sampleRate, nSamples: foot.nSamples };
 
-    // Foot: high noise, sharp transients (raw)
-    const footAccZ = addSensorNoise(accZ, 8, 101);  // SNR=8dB → noisy
-
-    // Shank: smoothed, moderate noise (15Hz cutoff)
-    const shankSmooth = applyLowPassFilter(accZ, 15, 100);
-    const shankAccZ = addSensorNoise(shankSmooth, 18, 202);  // less noisy
-
-    // Thigh: very smooth (6Hz cutoff), minimal noise, attenuated amplitude
-    const thighSmooth = applyLowPassFilter(accZ, 6, 100);
-    const thighAccZ = addSensorNoise(
-      thighSmooth.map((v) => v * 0.55 + (9.81 * 0.45)),  // attenuated peaks
-      26, 303
-    );
-
-    return { footAccZ, shankAccZ, thighAccZ, sampleRate: base.sampleRate, nSamples: base.nSamples };
-  }, []);
+  }, [simulate]);
 }
 
 /* ── Blind matching results ── */
@@ -61,7 +50,7 @@ const PLACEMENT_COLORS: Record<PlacementLabel, string> = {
 };
 
 const PLACEMENT_DESCRIPTIONS: Record<PlacementLabel, string> = {
-  Foot: 'Sharp impact transients, highest noise, most detailed gait events',
+  Foot: 'Sharp impact transients, strongest modeled impact transient',
   Shank: 'Smoother envelope, shows tibial rotation, reduced noise floor',
   Thigh: 'Smoothest signal, attenuated amplitude, dominated by hip kinematics',
 };
@@ -155,7 +144,7 @@ function ShankThighResults({ onComplete }: { onComplete?: (score: number) => voi
       </div>
 
       {/* Three signal columns */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
+      <div className="lab-phone-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
         {SIGNAL_SLOTS.map((slot, idx) => {
           const assigned = assignments[slot.id];
           const color = SLOT_COLORS[idx];
@@ -172,7 +161,7 @@ function ShankThighResults({ onComplete }: { onComplete?: (score: number) => voi
                 transition: 'border-color 0.2s',
               }}
             >
-              <div style={{ fontSize: '0.625rem', color: 'var(--text3)', textTransform: 'uppercase', fontWeight: 700, marginBottom: '6px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div className="lab-phone-row" style={{ fontSize: '0.625rem', color: 'var(--text3)', textTransform: 'uppercase', fontWeight: 700, marginBottom: '6px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span>Signal {slot.id}</span>
                 {assigned && (
                   <span style={{ color: PLACEMENT_COLORS[assigned], fontSize: '0.5625rem', fontWeight: 700 }}>
@@ -204,7 +193,7 @@ function ShankThighResults({ onComplete }: { onComplete?: (score: number) => voi
       </div>
 
       {/* Hints row */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px', fontSize: '0.625rem', color: 'var(--text3)' }}>
+      <div className="lab-phone-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px', fontSize: '0.625rem', color: 'var(--text3)' }}>
         <div>🔍 Look for: sharp impact spikes and high-frequency noise</div>
         <div>🔍 Look for: moderate noise, smoother envelope</div>
         <div>🔍 Look for: smoothest waveform, reduced amplitude</div>
@@ -227,7 +216,7 @@ function ShankThighResults({ onComplete }: { onComplete?: (score: number) => voi
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
             {SIGNAL_SLOTS.map((slot) => (
-              <div key={slot.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', borderRadius: '8px', background: 'var(--bg2)', fontSize: '0.75rem' }}>
+              <div className="lab-phone-row" key={slot.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', borderRadius: '8px', background: 'var(--bg2)', fontSize: '0.75rem' }}>
                 <span style={{ color: 'var(--text2)' }}>Signal {slot.id}</span>
                 <span style={{ color: PLACEMENT_COLORS[slot.truePlacement], fontWeight: 600 }}>Correct: {slot.truePlacement}</span>
                 <span style={{ color: assignments[slot.id] === slot.truePlacement ? 'var(--teal)' : 'var(--red)' }}>
@@ -282,26 +271,26 @@ function ShankThighPredictions({ onComplete }: { onComplete?: (score: number) =>
   const questions: QuizQuestion[] = [
     {
       type: 'mc', id: 'stimu-pred-1',
-      question: 'Which IMU placement has the highest signal noise?',
+      question: 'Which placement has the largest modeled impact transient?',
       options: ['Foot', 'Shank', 'Thigh', 'All equal'],
       correctIndex: 0,
-      explanation: 'The foot experiences the highest impact forces at heel strike and is furthest from the center of mass, resulting in the highest acceleration amplitudes and noise.',
+      explanation: 'The simulator gives the foot the largest impact transient. The transient is part of the modeled signal.',
       hint: 'Think about which body segment has the most direct contact with impact forces.',
     },
     {
       type: 'mc', id: 'stimu-pred-2',
-      question: 'A thigh-mounted IMU primarily shows movement of which joint?',
+      question: 'Which joint connects the thigh segment to the pelvis?',
       options: ['Knee', 'Hip', 'Ankle', 'Spine'],
       correctIndex: 1,
-      explanation: 'The thigh segment is directly linked to hip kinematics. Thigh IMU captures the hip flexion-extension arc and can estimate hip angle with <3° error using sensor fusion.',
+      explanation: 'The hip connects the thigh to the pelvis. Relative hip angle needs the orientations of both segments.',
       hint: 'The thigh connects to which joint at its proximal end?',
     },
     {
       type: 'mc', id: 'stimu-pred-3',
-      question: 'For automatic gait event detection (heel strike, toe-off), which placement is best?',
+      question: 'Which modeled sensor is mounted directly on the segment that contacts the ground?',
       options: ['Foot', 'Shank', 'Thigh', 'All same'],
       correctIndex: 0,
-      explanation: 'The foot-mounted IMU provides the sharpest gait event signals — AccZ spike at heel strike and GyroY peak at swing — enabling >98% detection accuracy.',
+      explanation: 'The foot sensor is mounted directly on the segment making contact. Event-detection performance depends on the setup and reference.',
       hint: 'Which placement is closest to the ground contact events?',
     },
   ];
@@ -325,21 +314,20 @@ function E3ShankThighIMU(): React.JSX.Element {
           title="IMU Placement Comparison — Foot vs Shank vs Thigh"
           body={`The placement of an IMU on the body dramatically changes the character of the recorded signal. Each segment acts as a mechanical filter, transforming the raw impact energy from the ground into different signal profiles.
 
-The foot IMU sits closest to the ground contact events. It captures sharp, high-frequency transients — the sudden spike of heel impact, the rapid rotation of swing, the quiet flatness of stance. High amplitude, high noise, but rich in timing information.
+The foot IMU sits closest to the ground contact events. It captures sharp, high-frequency transients — the sudden spike of heel impact, the rapid rotation of swing, the quiet flatness of stance. The model applies the largest impact transient at the foot.
 
-The shank (tibia) acts as a spring-damper between foot and knee. Its IMU signal is smoother, with less impact transient energy but better reflection of tibial rotation and shank kinematics during stance. The shank is the gold standard for stride segmentation algorithms.
+The shank and thigh rotate differently through the gait cycle. This model uses separate segment orientations and illustrative impact attenuation. Its IMU signal is smoother, with less impact transient energy but better reflection of tibial rotation and shank kinematics during stance. Placement changes which motion and impact features are available.
 
-The thigh is furthest from ground impact. Its IMU signal is the smoothest — dominated by the hip flexion-extension arc, with minimal high-frequency content. This makes it ideal for hip angle estimation (with <3° error) and more robust to environment noise, which is why thigh IMU is preferred for fall detection in the elderly.`}
-          statistic={{ value: '<3°', label: 'hip angle estimation error using thigh IMU with sensor fusion' }}
-          clinicalNote="For fall detection algorithms, thigh IMU is preferred — it stays mechanically stable and the signal is less contaminated by external vibrations. For precise gait event timing (heel strike, toe-off), foot IMU remains the gold standard. Kinetrax uses foot IMU for event detection."
+The thigh has the smallest impact transient in these recordings. A thigh sensor estimates thigh motion. Estimating relative hip motion also requires information about the pelvis.`}
+
         />
       ),
     },
-    { id: 'predictions', name: 'Predictions', xpReward: 20, component: <ShankThighPredictions /> },
+    { id: 'predictions', name: 'Predictions', xpReward: 20, render: (reportScore) => <ShankThighPredictions onComplete={reportScore} /> },
     {
       id: 'materials', name: 'Materials', xpReward: 30,
-      component: (
-        <MaterialsStep requiredPlacements={[
+      render: (reportScore) => (
+        <MaterialsStep onComplete={reportScore} requiredPlacements={[
           { sensorId: 'imu-foot', zone: 'LEFT_FOOT' },
           { sensorId: 'imu-shank', zone: 'LEFT_SHANK' },
           { sensorId: 'imu-thigh', zone: 'LEFT_THIGH' },
@@ -351,23 +339,21 @@ The thigh is furthest from ground impact. Its IMU signal is the smoothest — do
       component: (
         <ProtocolStep steps={[
           { id: 'p1', title: 'Three Anonymous Signals', description: 'You will see three AccZ signals labeled Signal A, B, and C. The placement identities are hidden — your job is to match them to Foot, Shank, or Thigh based on signal characteristics.', icon: '🔍' },
-          { id: 'p2', title: 'Identify the Noisiest', description: 'One signal has sharp impact spikes and high-frequency noise — that is the Foot. Look for the one with the most prominent transients and highest baseline variability.', icon: '🦶' },
-          { id: 'p3', title: 'Identify the Smoothest', description: 'One signal is the smoothest with attenuated amplitude — that is the Thigh. The waveform peaks are lower and the signal is free of high-frequency content.', icon: '🦵' },
+          { id: 'p2', title: 'Identify the Noisiest', description: 'Look for the largest impact transient, which belongs to the modeled foot sensor.', icon: '🦶' },
+          { id: 'p3', title: 'Identify the Smoothest', description: 'The modeled thigh has the smallest initial-contact transient.', icon: '🦵' },
           { id: 'p4', title: 'Assign Labels by Clicking', description: 'Click a placement label button (Foot/Shank/Thigh) to select it, then click the signal column to assign it. Once all 3 are assigned, submit your matching.', icon: '🎯' },
         ]} />
       ),
     },
     {
       id: 'results', name: 'Results', xpReward: 100, minScore: 60,
-      component: <ShankThighResults />,
+      render: (reportScore) => <ShankThighResults onComplete={reportScore} />,
     },
     {
-      id: 'practice', name: 'Practice', xpReward: 50, minScore: 40,
+      id: 'practice', name: 'Practice', xpReward: 50,
       component: (
         <PracticeStep
           simulationComponent={<ShankThighPractice />}
-          timeLimitSeconds={60}
-          minScore={40}
         />
       ),
     },
@@ -375,9 +361,9 @@ The thigh is furthest from ground impact. Its IMU signal is the smoothest — do
       id: 'reflection', name: 'Reflection', xpReward: 20,
       component: (
         <ReflectionStep questions={[
-          { id: 'r1', predictionKey: 'stimu-pred-1', question: 'Highest signal noise placement?', actualValue: 'Foot', unit: '', explanation: 'The foot experiences direct ground impact. AccZ spikes at heel strike create high-amplitude transients. Noise floor is highest due to proximity to impact.' },
-          { id: 'r2', predictionKey: 'stimu-pred-2', question: 'Thigh IMU primarily reflects which joint?', actualValue: 'Hip', unit: '', explanation: 'The thigh segment rotates about the hip joint during gait. Thigh IMU captures the full hip flexion-extension arc with <3° error using complementary filtering.' },
-          { id: 'r3', predictionKey: 'stimu-pred-3', question: 'Best placement for gait event detection?', actualValue: 'Foot', unit: '', explanation: 'Foot IMU provides the sharpest gait event markers: AccZ spike (heel strike) and GyroY peak (swing). Shank and thigh signals are too smooth for precise event timing.' },
+          { id: 'r1', predictionKey: 'stimu-pred-1', question: 'Largest modeled impact transient?', actualValue: 'Foot', unit: '', explanation: 'The model uses the greatest initial-contact transient amplitude for the foot sensor.' },
+          { id: 'r2', predictionKey: 'stimu-pred-2', question: 'Which joint connects the thigh to the pelvis?', actualValue: 'Hip', unit: '', explanation: 'Estimating hip joint angle requires the thigh orientation relative to the pelvis.' },
+          { id: 'r3', predictionKey: 'stimu-pred-3', question: 'Segment directly making contact?', actualValue: 'Foot', unit: '', explanation: 'The modeled foot has the largest impact transient. Real sensor placement depends on the signal feature, task, and validation.' },
         ]} />
       ),
     },
@@ -386,8 +372,8 @@ The thigh is furthest from ground impact. Its IMU signal is the smoothest — do
       component: (
         <SummaryStep
           experimentTitle="IMU Placement Comparison — Foot vs Shank vs Thigh"
-          keyFormula="Foot = high noise, sharp events | Shank = tibial rotation, moderate | Thigh = smooth, hip kinematics"
-          keyConcept="IMU placement fundamentally changes signal character. Foot: sharp gait events, highest noise, best for timing. Shank: tibial kinematics, good for stride segmentation. Thigh: smoothest, best for hip angle estimation and fall detection."
+          keyFormula="Modeled impact transient · Foot > shank > thigh"
+          keyConcept="Sensor placement changes the motion and impact features measured. A joint angle describes relative orientation between two segments."
           moduleId="m4"
           expId="shank-thigh-imu"
           nextExpPath="/experiment/m4/sensor-fusion"

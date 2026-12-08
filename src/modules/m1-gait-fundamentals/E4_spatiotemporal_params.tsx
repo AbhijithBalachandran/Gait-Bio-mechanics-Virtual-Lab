@@ -1,5 +1,6 @@
 // src/modules/m1-gait-fundamentals/E4_spatiotemporal_params.tsx
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import { useLabInput, useLabSimulation } from '../../hooks/useLabSimulation';
 import ExperimentShell, { type StepConfig } from '../../components/ExperimentShell';
 import ContextStep from '../../steps/ContextStep';
 import MaterialsStep from '../../steps/MaterialsStep';
@@ -27,7 +28,7 @@ interface CalcField {
 }
 
 const FIELDS: CalcField[] = [
-  { id: 'stepLength', label: 'Step Length', unit: 'm', formula: 'StepLen = 0.413 × Height(m) [male]' },
+  { id: 'stepLength', label: 'Step Length', unit: 'm', formula: 'Step length = distance ÷ steps' },
   { id: 'strideLength', label: 'Stride Length', unit: 'm', formula: 'StrideLen = 2 × StepLen' },
   { id: 'cadence', label: 'Cadence', unit: 'spm', formula: 'Cadence = Steps ÷ Time(min)' },
   { id: 'speed', label: 'Speed', unit: 'm/s', formula: 'Speed = Cadence × StepLen ÷ 60' },
@@ -36,17 +37,19 @@ const FIELDS: CalcField[] = [
 /* ── Results: Parameter Calculator ── */
 
 function SpatiotemporalResults({ onComplete }: { onComplete?: (score: number) => void }): React.JSX.Element {
-  const [height, setHeight] = useState<number>(175);
-  const [weight, setWeight] = useState<number>(72);
-  const [gender, setGender] = useState<'male' | 'female' | 'other'>('male');
-  const [age, setAge] = useState<number>(28);
+  const simulate = useLabSimulation();
+  const setup = useLabInput();
+  const [height, setHeight] = useState(setup?.height_cm ?? 175);
+  const [weight, setWeight] = useState(setup?.weight_kg ?? 72);
+  const [gender, setGender] = useState<'male' | 'female' | 'other'>(setup?.gender ?? 'male');
+  const [age, setAge] = useState(setup?.age ?? 28);
 
   const gaitData: GaitData = useMemo(() => {
-    return generateGaitData({
+    return simulate({
       height_cm: height, weight_kg: weight, gender, age,
       distance_m: 10, noise: 0.15, seed: 500,
-    });
-  }, [height, weight, gender, age]);
+    }, { height_cm: height, weight_kg: weight, gender, age });
+  }, [simulate, height, weight, gender, age]);
 
   const actual = useMemo(() => ({
     stepLength: parseFloat((gaitData.params.stepLength).toFixed(3)),
@@ -88,19 +91,19 @@ function SpatiotemporalResults({ onComplete }: { onComplete?: (score: number) =>
 
   // Raw data display
   const rawData = useMemo(() => ({
-    totalStrides: Math.ceil(10 / gaitData.params.strideLength),
-    totalTime: (10 / gaitData.params.speed).toFixed(1),
-    totalDistance: '10',
+    totalStrides: gaitData.params.totalStrides,
+    totalTime: gaitData.params.duration.toFixed(2),
+    totalDistance: gaitData.params.totalDistance.toFixed(2),
     subjectHeight: `${height} cm`,
     subjectGender: gender,
     subjectAge: `${age} yr`,
-    stepsRecorded: Math.ceil(10 / gaitData.params.stepLength),
+    stepsRecorded: gaitData.params.totalStrides * 2,
   }), [gaitData, height, gender, age]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
       {/* Subject config */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '12px' }}>
+      <div className="lab-phone-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '12px' }}>
         <label style={sliderLabel}>
           Height: {height} cm
           <input type="range" min={140} max={200} value={height} onChange={(e) => setHeight(Number(e.target.value))} style={sliderStyle} />
@@ -115,7 +118,7 @@ function SpatiotemporalResults({ onComplete }: { onComplete?: (score: number) =>
         </label>
         <div style={sliderLabel}>
           Gender
-          <div style={{ display: 'flex', gap: '4px' }}>
+          <div className="lab-phone-row" style={{ display: 'flex', gap: '4px' }}>
             {(['male', 'female', 'other'] as const).map((g) => (
               <button key={g} onClick={() => setGender(g)} style={{
                 flex: 1, padding: '4px', fontSize: '0.6875rem', borderRadius: '6px', cursor: 'pointer',
@@ -140,7 +143,7 @@ function SpatiotemporalResults({ onComplete }: { onComplete?: (score: number) =>
         <div style={{ fontSize: '0.6875rem', color: 'var(--accent)', textTransform: 'uppercase', fontWeight: 700, marginBottom: '10px' }}>
           📋 Raw Experimental Data
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '10px' }}>
+        <div className="lab-phone-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '10px' }}>
           {Object.entries(rawData).map(([key, value]) => (
             <div key={key} style={{
               padding: '10px', borderRadius: '8px', background: 'var(--bg2)',
@@ -164,7 +167,7 @@ function SpatiotemporalResults({ onComplete }: { onComplete?: (score: number) =>
         <div style={{ fontSize: '0.6875rem', color: 'var(--accent)', textTransform: 'uppercase', fontWeight: 700, marginBottom: '10px' }}>
           🧮 Calculate Parameters (±5% tolerance)
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+        <div className="lab-phone-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
           {FIELDS.map((field) => {
             const result = results[field.id];
             return (
@@ -174,7 +177,7 @@ function SpatiotemporalResults({ onComplete }: { onComplete?: (score: number) =>
                   fontSize: '0.6875rem', fontWeight: 600, color: 'var(--text2)',
                 }}>
                   {field.label} ({field.unit})
-                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                  <div className="lab-phone-row" style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                     <input
                       type="number" step="any"
                       value={answers[field.id]}
@@ -234,7 +237,7 @@ function SpatiotemporalResults({ onComplete }: { onComplete?: (score: number) =>
             {Object.values(results).filter((r) => r.correct).length}/4 correct
           </div>
           <div style={{ fontSize: '0.75rem', color: 'var(--text2)' }}>
-            {Object.values(results).filter((r) => r.correct).length === 4 ? '🏆 Perfect! Stride Calculator badge earned!' : 'Review formulas and try the practice round.'}
+            {Object.values(results).filter((r) => r.correct).length === 4 ? 'All four calculations are correct.' : 'Review formulas and try the practice round.'}
           </div>
         </motion.div>
       )}
@@ -288,7 +291,7 @@ function SpatiotemporalPractice(): React.JSX.Element {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-      <div style={{
+      <div className="lab-phone-row" style={{
         padding: '10px 16px', borderRadius: '10px', fontSize: '0.8125rem',
         background: 'var(--accent)15', border: '1px solid var(--accent)30', color: 'var(--text)',
         display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -303,7 +306,7 @@ function SpatiotemporalPractice(): React.JSX.Element {
 
       <GaitCanvas gaitData={gaitData} speed={gaitData.params.speed} width={600} height={180} />
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+      <div className="lab-phone-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
         {FIELDS.map((field) => (
           <div key={field.id}>
             <label style={{ fontSize: '0.6875rem', color: 'var(--text2)', fontWeight: 600 }}>
@@ -406,11 +409,11 @@ function E4SpatiotemporalParams(): React.JSX.Element {
           title="Spatiotemporal Parameters"
           body={`Spatiotemporal parameters are the four key measurable quantities that define human gait: Step Length, Stride Length, Cadence, and Walking Speed. These form the foundation of all quantitative gait analysis.
 
-Step Length is the distance from the heel of one foot to the heel of the opposite foot during walking (typically 0.60–0.75 m for adults). Stride Length is the distance from one heel-strike to the next heel-strike of the SAME foot, equal to exactly 2× step length (1.20–1.50 m). Cadence is the number of steps per minute (100–130 spm in healthy adults). Walking Speed ties them all together: Speed = Cadence × Step Length ÷ 60.
+Step length is the forward distance between consecutive opposite-foot contacts. Stride length is the distance between consecutive same-foot contacts and equals the sum of two consecutive step lengths. Cadence is the number of steps per minute. Speed in m/s equals cadence multiplied by mean step length in meters and divided by 60.
 
 Normal walking speed is 1.2–1.4 m/s for healthy adults and declines approximately 1% per year after age 60. Step length scales with height: ~41.3% of standing height in males and ~38.8% in females. These normative values are critical for the 10-Meter Walk Test, one of the most validated clinical gait assessments.`}
-          statistic={{ value: '1.2–1.4', label: 'm/s normal walking speed — declines ~1%/year after 60' }}
-          clinicalNote="The 10-Meter Walk Test (10MWT) uses spatiotemporal parameters as its primary outcome measure. A comfortable gait speed below 0.8 m/s is a strong predictor of functional decline and increased fall risk in elderly populations."
+
+
         />
       ),
     },
@@ -418,14 +421,14 @@ Normal walking speed is 1.2–1.4 m/s for healthy adults and declines approximat
       id: 'predictions',
       name: 'Predictions',
       xpReward: 20,
-      component: <SpatiotemporalPredictions />,
+      render: (reportScore) => <SpatiotemporalPredictions onComplete={reportScore} />,
     },
     {
       id: 'materials',
       name: 'Materials',
       xpReward: 30,
-      component: (
-        <MaterialsStep
+      render: (reportScore) => (
+        <MaterialsStep onComplete={reportScore}
           requiredPlacements={[
             { sensorId: 'imu-foot', zone: 'LEFT_FOOT' },
             { sensorId: 'imu-shank', zone: 'LEFT_SHANK' },
@@ -453,18 +456,15 @@ Normal walking speed is 1.2–1.4 m/s for healthy adults and declines approximat
       name: 'Results',
       xpReward: 100,
       minScore: 60,
-      component: <SpatiotemporalResults />,
+      render: (reportScore) => <SpatiotemporalResults onComplete={reportScore} />,
     },
     {
       id: 'practice',
       name: 'Practice',
       xpReward: 50,
-      minScore: 40,
       component: (
         <PracticeStep
           simulationComponent={<SpatiotemporalPractice />}
-          timeLimitSeconds={60}
-          minScore={40}
         />
       ),
     },
@@ -481,7 +481,7 @@ Normal walking speed is 1.2–1.4 m/s for healthy adults and declines approximat
               question: 'Stride = ? × Step',
               actualValue: '2',
               unit: '×',
-              explanation: 'Stride length is always exactly 2× step length, because one stride covers two consecutive steps (left-right or right-left).',
+              explanation: 'One stride covers two consecutive steps. Add their lengths or double their mean.',
             },
             {
               id: 'st-ref-2',
@@ -510,8 +510,8 @@ Normal walking speed is 1.2–1.4 m/s for healthy adults and declines approximat
       component: (
         <SummaryStep
           experimentTitle="Spatiotemporal Parameters"
-          keyFormula="StepLen = 0.413 × H(m) | Stride = 2 × Step | Speed = Cadence × Step ÷ 60"
-          keyConcept="Four parameters define gait: Step Length (scales with height), Stride Length (2× step), Cadence (100–130 spm), and Speed (Cadence × StepLen ÷ 60). Normal speed is 1.2–1.4 m/s, declining ~1%/year after 60."
+          keyFormula="Stride length = left step length + right step length · Speed = cadence × mean step length ÷ 60"
+          keyConcept="Step length and stride length measure distance. Cadence measures steps per minute. The simulator models the relationship among these quantities and speed."
           badgeId="stride-calculator"
           moduleId="m1"
           expId="spatiotemporal-params"

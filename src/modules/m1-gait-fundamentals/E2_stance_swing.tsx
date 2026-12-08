@@ -1,5 +1,6 @@
 // src/modules/m1-gait-fundamentals/E2_stance_swing.tsx
 import React, { useState, useCallback, useMemo } from 'react';
+import { useLabSimulation } from '../../hooks/useLabSimulation';
 import ExperimentShell, { type StepConfig } from '../../components/ExperimentShell';
 import ContextStep from '../../steps/ContextStep';
 import MaterialsStep from '../../steps/MaterialsStep';
@@ -10,7 +11,7 @@ import SummaryStep from '../../steps/SummaryStep';
 import QuizEngine, { type QuizQuestion } from '../../components/QuizEngine';
 import GaitCanvas from '../../components/GaitCanvas';
 import SignalPlot, { type SignalChannel } from '../../components/SignalPlot';
-import { generateGaitData, type GaitData } from '../../engine/syntheticGait';
+import { type GaitData } from '../../engine/syntheticGait';
 import { motion } from 'framer-motion';
 
 /* ═══════════════════════════════════════════════════════
@@ -22,6 +23,7 @@ import { motion } from 'framer-motion';
 /* ── Results: Predict-then-reveal ratio game ── */
 
 function StanceSwingResults({ onComplete }: { onComplete?: (score: number) => void }): React.JSX.Element {
+  const simulate = useLabSimulation();
   const [speed, setSpeed] = useState<number>(1.0);
   const [prediction, setPrediction] = useState<string>('');
   const [revealed, setRevealed] = useState<boolean>(false);
@@ -29,15 +31,15 @@ function StanceSwingResults({ onComplete }: { onComplete?: (score: number) => vo
   const [currentSample, setCurrentSample] = useState<number>(0);
 
   const gaitData: GaitData = useMemo(() => {
-    return generateGaitData({
+    return simulate({
       height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
       distance_m: 10, speed_ms: speed, noise: 0.15, seed: 55,
-    });
-  }, [speed]);
+    }, { speed_ms: speed });
+  }, [simulate, speed]);
 
   const stancePct = gaitData.params.stanceRatio * 100;
   const swingPct = gaitData.params.swingRatio * 100;
-  const isRunning = speed >= 3.0;
+  const isRunning = gaitData.params.locomotion === 'run';
 
   React.useEffect(() => {
     const timer = setInterval(() => {
@@ -82,7 +84,7 @@ function StanceSwingResults({ onComplete }: { onComplete?: (score: number) => vo
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       {/* Speed slider */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+      <div className="lab-phone-row" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
         <label style={{ fontSize: '0.75rem', color: 'var(--text2)', fontWeight: 600 }}>Speed:</label>
         <input type="range" min={0.5} max={3.5} step={0.1} value={speed}
           onChange={(e) => { setSpeed(Number(e.target.value)); setRevealed(false); setPrediction(''); }}
@@ -99,11 +101,11 @@ function StanceSwingResults({ onComplete }: { onComplete?: (score: number) => vo
       <GaitCanvas gaitData={gaitData} speed={speed} width={600} height={240} />
 
       {/* Stance/Swing bar chart */}
-      <div style={{
+      <div className="lab-phone-row" style={{
         display: 'flex', borderRadius: '10px', overflow: 'hidden', height: '48px',
         border: '1px solid var(--border)',
       }}>
-        <div style={{
+        <div className="lab-phone-row" style={{
           width: `${stancePct}%`, display: 'flex', alignItems: 'center', justifyContent: 'center',
           background: 'linear-gradient(135deg, #4f8cff30, #4f8cff15)',
           fontSize: '0.8125rem', fontWeight: 700, color: '#4f8cff', fontFamily: 'var(--mono)',
@@ -111,7 +113,7 @@ function StanceSwingResults({ onComplete }: { onComplete?: (score: number) => vo
         }}>
           Stance {revealed ? `${stancePct.toFixed(1)}%` : '???'}
         </div>
-        <div style={{
+        <div className="lab-phone-row" style={{
           width: `${swingPct}%`, display: 'flex', alignItems: 'center', justifyContent: 'center',
           background: 'linear-gradient(135deg, #00d4aa30, #00d4aa15)',
           fontSize: '0.8125rem', fontWeight: 700, color: '#00d4aa', fontFamily: 'var(--mono)',
@@ -134,7 +136,7 @@ function StanceSwingResults({ onComplete }: { onComplete?: (score: number) => vo
 
       {/* Prediction input */}
       {!revealed && (
-        <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+        <div className="lab-phone-row" style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
           <span style={{ fontSize: '0.8125rem', color: 'var(--text2)' }}>
             Predict stance %:
           </span>
@@ -203,7 +205,7 @@ function StanceSwingResults({ onComplete }: { onComplete?: (score: number) => vo
             Prediction History
           </div>
           {history.map((h, i) => (
-            <div key={i} style={{
+            <div className="lab-phone-row" key={i} style={{
               display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem',
               padding: '4px 0', borderBottom: i < history.length - 1 ? '1px solid var(--border)' : 'none',
             }}>
@@ -227,17 +229,18 @@ function StanceSwingResults({ onComplete }: { onComplete?: (score: number) => vo
 /* ── Practice: Find target stance% ── */
 
 function StanceSwingPractice(): React.JSX.Element {
+  const simulate = useLabSimulation();
   const [targetStance, setTargetStance] = useState<number>(55);
   const [speed, setSpeed] = useState<number>(1.2);
   const [round, setRound] = useState<number>(1);
   const [submitted, setSubmitted] = useState<boolean>(false);
 
   const gaitData: GaitData = useMemo(() => {
-    return generateGaitData({
+    return simulate({
       height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
       distance_m: 10, speed_ms: speed, noise: 0.2, seed: 77 + round,
-    });
-  }, [speed, round]);
+    }, { speed_ms: speed, seed: 77 + round });
+  }, [simulate, speed, round]);
 
   const actualStance = gaitData.params.stanceRatio * 100;
 
@@ -255,7 +258,7 @@ function StanceSwingPractice(): React.JSX.Element {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-      <div style={{
+      <div className="lab-phone-row" style={{
         padding: '12px 18px', borderRadius: '10px',
         background: 'var(--accent)15', border: '1px solid var(--accent)30',
         display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -272,7 +275,7 @@ function StanceSwingPractice(): React.JSX.Element {
         )}
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+      <div className="lab-phone-row" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
         <label style={{ fontSize: '0.75rem', color: 'var(--text2)' }}>Adjust speed:</label>
         <input type="range" min={0.5} max={3.0} step={0.05} value={speed}
           onChange={(e) => { setSpeed(Number(e.target.value)); setSubmitted(false); }}
@@ -317,17 +320,17 @@ function StanceSwingPredictions({ onComplete }: { onComplete?: (score: number) =
       question: 'If walking speed doubles, does the stance phase percentage increase or decrease?',
       options: ['Increase', 'Stay the same', 'Decrease', 'Double'],
       correctIndex: 2,
-      explanation: 'As walking speed increases, stance phase percentage decreases because swing phase must be faster.',
+      explanation: 'As walking speed increases, stance phase percentage decreases as the fraction of the cycle spent in contact typically decreases.',
       hint: 'At running speeds, stance drops below 50%. What does this imply about the trend?',
     },
     {
       type: 'mc',
       id: 'ss-pred-2',
-      question: 'At what speed does the double support phase disappear (transition to running)?',
+      question: 'At what speed does this model switch from walking to running?',
       options: ['2 m/s', '3 m/s', '4 m/s', '5 m/s'],
       correctIndex: 1,
-      explanation: 'At approximately 3 m/s, walking transitions to running and double support disappears entirely.',
-      hint: 'This is the typical walk-run transition speed for adults.',
+      explanation: 'The simulator switches to running at 3 m/s. Human transition speeds vary with the person and conditions.',
+      hint: 'Look at the model’s speed label near its upper range.',
     },
     {
       type: 'fillin',
@@ -365,11 +368,9 @@ function E2StanceSwing(): React.JSX.Element {
           title="Stance vs Swing Timing"
           body={`The stance phase is the weight-bearing period when the foot contacts the ground, providing body weight support and propulsive force. It consists of loading response, mid-stance, terminal stance, and pre-swing. The swing phase advances the limb forward through the air, consisting of initial, mid, and terminal swing.
 
-The stance-to-swing ratio is speed-dependent. At comfortable walking speed (1.2 m/s), stance occupies about 60% of the gait cycle. As speed increases, stance duration shortens — at 2 m/s it is roughly 55%, and by 3 m/s (walk-run transition), it drops to about 50%. At running speeds above 3 m/s, there is NO double support phase — both feet leave the ground simultaneously during flight phases.
+The stance-to-swing ratio is speed-dependent. This teaching model has about 60% stance at 1.2 m/s and less at higher walking speeds. It changes to an illustrative running model at 3 m/s, with flight intervals and no double support. Actual walk–run transitions depend on the person and conditions.
 
-The clinical importance of this ratio cannot be overstated. Prolonged stance time on one side often indicates pain avoidance (antalgic gait) or muscle weakness. Asymmetric stance-swing ratios between left and right legs suggest unilateral pathology such as hemiparesis from stroke.`}
-          statistic={{ value: '>3 m/s', label: 'walking speed where double support phase disappears (running)' }}
-          clinicalNote="Prolonged stance time on one limb is a hallmark of antalgic gait — the body spends more time on the unaffected leg to minimize time on the painful limb. Stance asymmetry is often measured as the Stance Asymmetry Index."
+Comparing left and right contact times describes the pattern. Interpreting the cause requires other measurements and context.`}
         />
       ),
     },
@@ -377,14 +378,14 @@ The clinical importance of this ratio cannot be overstated. Prolonged stance tim
       id: 'predictions',
       name: 'Predictions',
       xpReward: 20,
-      component: <StanceSwingPredictions />,
+      render: (reportScore) => <StanceSwingPredictions onComplete={reportScore} />,
     },
     {
       id: 'materials',
       name: 'Materials',
       xpReward: 30,
-      component: (
-        <MaterialsStep
+      render: (reportScore) => (
+        <MaterialsStep onComplete={reportScore}
           requiredPlacements={[
             { sensorId: 'imu-foot', zone: 'LEFT_FOOT' },
             { sensorId: 'imu-shank', zone: 'LEFT_SHANK' },
@@ -412,18 +413,15 @@ The clinical importance of this ratio cannot be overstated. Prolonged stance tim
       name: 'Results',
       xpReward: 100,
       minScore: 60,
-      component: <StanceSwingResults />,
+      render: (reportScore) => <StanceSwingResults onComplete={reportScore} />,
     },
     {
       id: 'practice',
       name: 'Practice',
       xpReward: 50,
-      minScore: 40,
       component: (
         <PracticeStep
           simulationComponent={<StanceSwingPractice />}
-          timeLimitSeconds={60}
-          minScore={40}
         />
       ),
     },

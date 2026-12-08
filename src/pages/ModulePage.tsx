@@ -2,7 +2,7 @@
 import React from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { MODULES } from '../data/modules';
+import { MODULES, modulePrerequisite } from '../data/modules';
 import { getExperimentsByModule, type ExperimentConfig } from '../data/experiments';
 import { useGameState } from '../context/GameState';
 
@@ -134,37 +134,6 @@ const styles: Record<string, React.CSSProperties> = {
    Step Dots
    ═══════════════════════════════════════════════════════ */
 
-interface StepDotsProps {
-  expId: string;
-  totalSteps: number;
-  color: string;
-}
-
-function StepDots({ expId, totalSteps, color }: StepDotsProps): React.JSX.Element {
-  const { experimentScores } = useGameState();
-  const scores = experimentScores[expId] ?? {};
-  const completedSteps = Object.keys(scores).length;
-
-  return (
-    <div style={styles.dots}>
-      {Array.from({ length: totalSteps }, (_, i) => (
-        <div
-          key={i}
-          style={{
-            ...styles.dot,
-            background: i < completedSteps ? color : 'var(--bg2)',
-            border: `1px solid ${i < completedSteps ? color : 'var(--border)'}`,
-          }}
-        />
-      ))}
-    </div>
-  );
-}
-
-/* ═══════════════════════════════════════════════════════
-   Experiment Row
-   ═══════════════════════════════════════════════════════ */
-
 interface ExperimentRowProps {
   experiment: ExperimentConfig;
   index: number;
@@ -175,11 +144,11 @@ interface ExperimentRowProps {
 
 function ExperimentRow({ experiment, index, color, moduleId, isLocked }: ExperimentRowProps): React.JSX.Element {
   const navigate = useNavigate();
-  const { experimentScores, completedExperiments } = useGameState();
+  const { experimentScores, completedExperiments, completedSteps } = useGameState();
   const isCompleted = completedExperiments.includes(experiment.id);
   const scores = experimentScores[experiment.id] ?? {};
   const scoreValues = Object.values(scores);
-  const bestScore = scoreValues.length > 0 ? Math.max(...scoreValues) : null;
+  const bestScore = scoreValues.length ? Math.round(scoreValues.reduce((sum, score) => sum + score, 0) / scoreValues.length) : null;
 
   const handleClick = (): void => {
     if (!isLocked) {
@@ -246,7 +215,7 @@ function ExperimentRow({ experiment, index, color, moduleId, isLocked }: Experim
         </div>
 
         {/* Step Dots */}
-        <StepDots expId={experiment.id} totalSteps={8} color={color} />
+        {completedSteps[experiment.id]?.length > 0 && <span>{completedSteps[experiment.id].length} steps completed</span>}
 
         {/* Score or Lock */}
         {isLocked ? (
@@ -285,8 +254,10 @@ function ModulePage(): React.JSX.Element {
   }
 
   const experiments = getExperimentsByModule(mod.id);
+  const prerequisite = modulePrerequisite(mod.id, new Set(completedExperiments));
 
   const isExpLocked = (index: number): boolean => {
+    if (prerequisite) return true;
     if (index === 0) return false;
     return !completedExperiments.includes(experiments[index - 1].id);
   };

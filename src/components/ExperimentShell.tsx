@@ -1,5 +1,5 @@
 // src/components/ExperimentShell.tsx
-import React, { useState, useCallback, useEffect, type ReactNode } from 'react';
+import React, { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useGameState } from '../context/GameState';
@@ -10,13 +10,15 @@ import { getExperimentById } from '../data/experiments';
    Types
    ═══════════════════════════════════════════════════════ */
 
-export interface StepConfig {
+export type StepConfig = {
   id: string;
   name: string;
-  component: ReactNode;
   minScore?: number;
   xpReward: number;
-}
+} & ({ component: ReactNode; render?: never } | {
+  render: (reportScore: (score: number) => void) => ReactNode;
+  component?: never;
+});
 
 interface ExperimentShellProps {
   moduleId: string;
@@ -59,7 +61,6 @@ function HexStep({ index, name, status, onClick }: HexStepProps): React.JSX.Elem
         border: `1.5px solid ${c.border}`,
         borderRadius: '10px',
         cursor: status === 'locked' ? 'not-allowed' : 'pointer',
-        width: '100%',
         transition: 'all 0.2s',
         position: 'relative',
       }}
@@ -121,81 +122,27 @@ function HexStep({ index, name, status, onClick }: HexStepProps): React.JSX.Elem
 
 function ExperimentShell({ moduleId, expId, steps }: ExperimentShellProps): React.JSX.Element {
   const navigate = useNavigate();
-  const { addXP, completeExperiment, saveScore, experimentScores } = useGameState();
-
-  const mod = MODULES.find((m) => m.id === moduleId);
+  const { recordStep, completedSteps, experimentScores } = useGameState();
+  const mod = MODULES.find((module) => module.id === moduleId);
   const exp = getExperimentById(expId);
 
-  const [currentStep, setCurrentStep] = useState<number>(0);
-  const [completedSteps, setCompletedSteps] = useState<Set<number>>(new Set());
-  const [earnedXP, setEarnedXP] = useState<number>(0);
-  const [toast, setToast] = useState<string | null>(null);
-
-  // Load previously completed steps from GameState
+  const done = new Set(completedSteps[expId]);
+  const firstPending = steps.findIndex((step) => !done.has(step.id));
+  const [selectedStep, setSelectedStep] = useState<number | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [failedScore, setFailedScore] = useState<number | null>(null);
+  const allComplete = firstPending < 0;
+  const unlockedIndex = allComplete ? steps.length - 1 : firstPending;
+  const currentStep = Math.min(selectedStep ?? unlockedIndex, unlockedIndex);
+  const step = steps[currentStep];
+  const activeAttempt = useRef('');
+  const attemptId = `${step?.id}-${attempt}`;
   useEffect(() => {
-    const scores = experimentScores[expId];
-    if (scores) {
-      const done = new Set<number>();
-      steps.forEach((step, i) => {
-        if (scores[step.id] !== undefined) done.add(i);
-      });
-      setCompletedSteps(done);
-      if (done.size > 0) {
-        const lastDone = Math.max(...Array.from(done));
-        if (lastDone + 1 < steps.length) setCurrentStep(lastDone + 1);
-      }
-    }
-  }, [expId, experimentScores, steps]);
+    activeAttempt.current = attemptId;
+    return () => { activeAttempt.current = ''; };
+  }, [attemptId]);
 
-  const getStepStatus = useCallback(
-    (index: number): StepStatus => {
-      if (completedSteps.has(index)) return 'completed';
-      if (index === currentStep) return 'current';
-      if (index < currentStep || completedSteps.has(index - 1)) return 'current';
-      return 'locked';
-    },
-    [completedSteps, currentStep]
-  );
-
-  const completeStep = useCallback(
-    (stepIndex: number, score: number = 100): void => {
-      const step = steps[stepIndex];
-      if (!step) return;
-
-      // Check minimum score gate
-      if (step.minScore && score < step.minScore) {
-        setToast(`Score ${score}% below minimum ${step.minScore}%. Try again!`);
-        setTimeout(() => setToast(null), 3000);
-        return;
-      }
-
-      // Award XP
-      const xpEarned = Math.round((step.xpReward * score) / 100);
-      addXP(xpEarned);
-      setEarnedXP((prev) => prev + xpEarned);
-      saveScore(expId, step.id, score);
-
-      setCompletedSteps((prev) => {
-        const next = new Set(prev);
-        next.add(stepIndex);
-        return next;
-      });
-
-      // Toast
-      setToast(`✓ ${step.name} complete! +${xpEarned} XP`);
-      setTimeout(() => setToast(null), 3000);
-
-      // Advance or complete experiment
-      if (stepIndex + 1 < steps.length) {
-        setTimeout(() => setCurrentStep(stepIndex + 1), 500);
-      } else {
-        completeExperiment(expId);
-      }
-    },
-    [steps, addXP, saveScore, expId, completeExperiment]
-  );
-
-  if (!mod || !exp) {
+  if (!mod || !exp || !step) {
     return (
       <div style={{ padding: '48px', textAlign: 'center' }}>
         <h2>Experiment Not Found</h2>
@@ -206,24 +153,41 @@ function ExperimentShell({ moduleId, expId, steps }: ExperimentShellProps): Reac
     );
   }
 
-  const allComplete = completedSteps.size === steps.length;
+  const lastStep = currentStep === steps.length - 1;
+  const stepDone = done.has(step.id);
+  const minScore = step.minScore ?? 0;
+  const earnedXP = steps.reduce((total, entry) => {
+    if (!done.has(entry.id)) return total;
+    return total + Math.round(entry.xpReward * (experimentScores[expId]?.[entry.id] ?? 100) / 100);
+  }, 0);
+
+  function selectStep(index: number): void {
+    setSelectedStep(index);
+    setFailedScore(null);
+  }
+
+  function reportScore(score: number): void {
+    if (stepDone || activeAttempt.current !== attemptId || !Number.isFinite(score)) return;
+    const normalized = Math.max(0, Math.min(100, Math.round(score)));
+    if (normalized < minScore) {
+      setFailedScore(normalized);
+      return;
+    }
+    setSelectedStep(currentStep);
+    setFailedScore(null);
+    recordStep(expId, step.id, normalized, Math.round(step.xpReward * normalized / 100), lastStep, exp?.badgeId);
+  }
+
+  function continueStep(): void {
+    if (!stepDone && !step.render) recordStep(expId, step.id, null, step.xpReward, lastStep, exp?.badgeId);
+    if (lastStep) navigate(`/module/${moduleId}`);
+    else selectStep(currentStep + 1);
+  }
 
   return (
-    <div style={{ display: 'flex', minHeight: 'calc(100vh - 100px)' }}>
+    <div className="experiment-layout">
       {/* ── Left Sidebar ── */}
-      <aside
-        style={{
-          width: '260px',
-          flexShrink: 0,
-          background: 'var(--bg2)',
-          borderRight: '1px solid var(--border)',
-          padding: '20px 16px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '6px',
-          overflowY: 'auto',
-        }}
-      >
+      <aside className="experiment-sidebar">
         {/* Module / Experiment header */}
         <Link
           to={`/module/${moduleId}`}
@@ -236,25 +200,24 @@ function ExperimentShell({ moduleId, expId, steps }: ExperimentShellProps): Reac
         </h4>
 
         {/* Step timeline */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', flex: 1 }}>
+        <div className="experiment-steps">
           {steps.map((step, i) => (
             <React.Fragment key={step.id}>
               <HexStep
                 index={i}
                 name={step.name}
-                status={getStepStatus(i)}
-                onClick={() => {
-                  if (getStepStatus(i) !== 'locked') setCurrentStep(i);
-                }}
+                status={done.has(step.id) ? 'completed' : i === unlockedIndex ? 'current' : 'locked'}
+                onClick={() => selectStep(i)}
               />
               {/* Connecting line */}
               {i < steps.length - 1 && (
                 <div
+                  className="experiment-step-connector"
                   style={{
                     width: '2px',
                     height: '12px',
                     marginLeft: '26px',
-                    background: completedSteps.has(i) ? '#52e5a0' : 'var(--border)',
+                    background: done.has(step.id) ? '#52e5a0' : 'var(--border)',
                     transition: 'background 0.3s',
                   }}
                 />
@@ -294,58 +257,34 @@ function ExperimentShell({ moduleId, expId, steps }: ExperimentShellProps): Reac
       </aside>
 
       {/* ── Content Area ── */}
-      <main style={{ flex: 1, padding: '24px 32px', position: 'relative', overflowY: 'auto' }}>
+      <section className="experiment-content">
         <AnimatePresence mode="wait">
           <motion.div
-            key={currentStep}
+            key={`${step.id}-${attempt}`}
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
             transition={{ duration: 0.25 }}
           >
-            {steps[currentStep]?.component}
-
-            {/* Manual complete button (for steps without embedded scoring) */}
-            {!completedSteps.has(currentStep) && (
-              <button
-                className="btn-primary"
-                onClick={() => completeStep(currentStep)}
-                style={{ marginTop: '24px', padding: '10px 24px' }}
-              >
-                Complete Step →
+            {step.render ? step.render(reportScore) : step.component}
+            {failedScore !== null && !stepDone && (
+              <div style={{ marginTop: '16px' }}>
+                <p role="status">Score {failedScore}%. Reach {minScore}% to continue.</p>
+                <button type="button" className="btn-secondary" onClick={() => {
+                  setFailedScore(null);
+                  setAttempt((value) => value + 1);
+                }}>Try again</button>
+              </div>
+            )}
+            {(stepDone || !step.render) && (
+              <button type="button" className="btn-primary" onClick={continueStep} style={{ marginTop: '24px' }}>
+                {lastStep ? (stepDone ? 'Return to module' : 'Finish experiment') : 'Continue →'}
               </button>
             )}
           </motion.div>
         </AnimatePresence>
 
-        {/* Toast */}
-        <AnimatePresence>
-          {toast && (
-            <motion.div
-              initial={{ opacity: 0, y: 20, x: '-50%' }}
-              animate={{ opacity: 1, y: 0, x: '-50%' }}
-              exit={{ opacity: 0, y: 20 }}
-              style={{
-                position: 'fixed',
-                bottom: '24px',
-                left: '50%',
-                padding: '12px 24px',
-                borderRadius: '12px',
-                background: 'var(--card)',
-                border: '1px solid var(--teal)',
-                boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
-                fontSize: '0.8125rem',
-                fontWeight: 600,
-                color: 'var(--teal)',
-                zIndex: 1000,
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {toast}
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </main>
+      </section>
     </div>
   );
 }

@@ -7,6 +7,7 @@ import React, {
   useEffect,
   type ReactNode,
 } from 'react';
+import type { GaitInput } from '../engine/syntheticGait';
 
 /* ═══════════════════════════════════════════════════════
    Types
@@ -35,23 +36,23 @@ export interface GameState {
   completedExperiments: string[];
   earnedBadges: string[];
   experimentScores: Record<string, Record<string, number>>;
-  predictions: Record<string, Record<string, string>>;
+  completedSteps: Record<string, string[]>;
+  predictions: Record<string, Record<string, { answer: string; correct: boolean }>>;
+  simulationInputs: Record<string, GaitInput>;
   sensorPlacements: Record<string, string>;
   myGaitData: GaitData | null;
 }
 
 export interface GameActions {
-  addXP: (amount: number) => void;
-  earnBadge: (id: string) => void;
-  completeExperiment: (expId: string) => void;
-  saveScore: (expId: string, step: string, score: number) => void;
-  savePrediction: (expId: string, question: string, answer: string) => void;
+  recordStep: (expId: string, stepId: string, score: number | null, xp: number, final: boolean, badgeId?: string) => void;
+  savePrediction: (expId: string, question: string, answer: string, correct: boolean) => void;
+  saveSimulationInput: (expId: string, input: GaitInput) => void;
   setSensorPlacement: (sensorId: string, location: string) => void;
   setGaitData: (data: GaitData) => void;
   resetProgress: () => void;
 }
 
-export interface GameContextValue extends GameState, GameActions {}
+export type GameContextValue = GameState & GameActions & { hasLegacyProgress: boolean };
 
 /* ═══════════════════════════════════════════════════════
    Constants
@@ -74,7 +75,8 @@ const LEVEL_TITLES: string[] = [
   'Biomechanics Master',
 ];
 
-const STORAGE_KEY = 'kinetraxlearn_state';
+const STORAGE_KEY = 'kinetraxlearn_state_v2';
+const LEGACY_STORAGE_KEY = 'kinetraxlearn_state';
 
 /* ═══════════════════════════════════════════════════════
    Helpers
@@ -101,7 +103,9 @@ function getDefaultState(): GameState {
     completedExperiments: [],
     earnedBadges: [],
     experimentScores: {},
+    completedSteps: {},
     predictions: {},
+    simulationInputs: {},
     sensorPlacements: {},
     myGaitData: null,
   };
@@ -120,7 +124,9 @@ function loadState(): GameState {
       completedExperiments: parsed.completedExperiments ?? defaults.completedExperiments,
       earnedBadges: parsed.earnedBadges ?? defaults.earnedBadges,
       experimentScores: parsed.experimentScores ?? defaults.experimentScores,
+      completedSteps: parsed.completedSteps ?? defaults.completedSteps,
       predictions: parsed.predictions ?? defaults.predictions,
+      simulationInputs: parsed.simulationInputs ?? defaults.simulationInputs,
       sensorPlacements: parsed.sensorPlacements ?? defaults.sensorPlacements,
       myGaitData: parsed.myGaitData ?? defaults.myGaitData,
     };
@@ -149,67 +155,61 @@ interface GameStateProviderProps {
 
 export function GameStateProvider({ children }: GameStateProviderProps): React.JSX.Element {
   const [state, setState] = useState<GameState>(loadState);
+  const [hasLegacyProgress] = useState(() => {
+    try {
+      const old = JSON.parse(localStorage.getItem(LEGACY_STORAGE_KEY) ?? 'null');
+      return Boolean(old?.xp > 0 || old?.completedExperiments?.length || Object.keys(old?.experimentScores ?? {}).length);
+    } catch {
+      return false;
+    }
+  });
 
   // Persist whenever state changes
   useEffect(() => {
     persistState(state);
   }, [state]);
 
-  const addXP = useCallback((amount: number): void => {
+  const recordStep = useCallback<GameActions['recordStep']>((expId, stepId, score, xp, final, badgeId) => {
     setState((prev) => {
-      const newXP = prev.xp + amount;
+      const completed = prev.completedSteps[expId] ?? [];
+      if (completed.includes(stepId)) return prev;
+      const newXP = prev.xp + xp;
       const newLevel = computeLevel(newXP);
       return {
         ...prev,
         xp: newXP,
         level: newLevel,
         levelTitle: computeLevelTitle(newLevel),
+        completedSteps: { ...prev.completedSteps, [expId]: [...completed, stepId] },
+        experimentScores: score === null ? prev.experimentScores : {
+          ...prev.experimentScores,
+          [expId]: { ...prev.experimentScores[expId], [stepId]: score },
+        },
+        completedExperiments: final ? [...new Set([...prev.completedExperiments, expId])] : prev.completedExperiments,
+        earnedBadges: final && badgeId ? [...new Set([...prev.earnedBadges, badgeId])] : prev.earnedBadges,
       };
     });
   }, []);
 
-  const earnBadge = useCallback((id: string): void => {
-    setState((prev) => {
-      if (prev.earnedBadges.includes(id)) return prev;
-      return { ...prev, earnedBadges: [...prev.earnedBadges, id] };
-    });
-  }, []);
-
-  const completeExperiment = useCallback((expId: string): void => {
-    setState((prev) => {
-      if (prev.completedExperiments.includes(expId)) return prev;
-      return { ...prev, completedExperiments: [...prev.completedExperiments, expId] };
-    });
-  }, []);
-
-  const saveScore = useCallback((expId: string, step: string, score: number): void => {
-    setState((prev) => ({
-      ...prev,
-      experimentScores: {
-        ...prev.experimentScores,
-        [expId]: {
-          ...(prev.experimentScores[expId] ?? {}),
-          [step]: score,
-        },
-      },
-    }));
-  }, []);
-
-  const savePrediction = useCallback(
-    (expId: string, question: string, answer: string): void => {
+  const savePrediction = useCallback<GameActions['savePrediction']>(
+    (expId, question, answer, correct) => {
       setState((prev) => ({
         ...prev,
         predictions: {
           ...prev.predictions,
           [expId]: {
             ...(prev.predictions[expId] ?? {}),
-            [question]: answer,
+            [question]: { answer, correct },
           },
         },
       }));
     },
     []
   );
+
+  const saveSimulationInput = useCallback<GameActions['saveSimulationInput']>((expId, input) => {
+    setState((prev) => ({ ...prev, simulationInputs: { ...prev.simulationInputs, [expId]: input } }));
+  }, []);
 
   const setSensorPlacement = useCallback((sensorId: string, location: string): void => {
     setState((prev) => ({
@@ -231,11 +231,10 @@ export function GameStateProvider({ children }: GameStateProviderProps): React.J
 
   const contextValue: GameContextValue = {
     ...state,
-    addXP,
-    earnBadge,
-    completeExperiment,
-    saveScore,
+    hasLegacyProgress,
+    recordStep,
     savePrediction,
+    saveSimulationInput,
     setSensorPlacement,
     setGaitData,
     resetProgress,

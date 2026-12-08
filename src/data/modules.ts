@@ -123,3 +123,8 @@ export const MODULES: ModuleConfig[] = [
     experimentIds: ['gravity-physics', 'antigravity-rehab', 'final-boss'],
   },
 ];
+
+export function modulePrerequisite(moduleId: string, completed: ReadonlySet<string>): string | null {
+  const previous = MODULES[MODULES.findIndex((module) => module.id === moduleId) - 1];
+  return previous?.experimentIds.some((id) => !completed.has(id)) ? previous.title : null;
+}

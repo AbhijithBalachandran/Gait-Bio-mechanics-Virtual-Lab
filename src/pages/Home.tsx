@@ -1,10 +1,10 @@
 // src/pages/Home.tsx
-import React, { useRef, useEffect, useCallback } from 'react';
+import React, { useRef, useEffect, useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { MODULES, type ModuleConfig } from '../data/modules';
 import { useGameState } from '../context/GameState';
-import { EXPERIMENTS } from '../data/experiments';
+import { EXPERIMENTS, getExperimentsByModule } from '../data/experiments';
 
 /* ═══════════════════════════════════════════════════════
    Styles
@@ -336,20 +336,47 @@ function ModuleCard({ module, index, isLocked, completionPercent }: ModuleCardPr
    ═══════════════════════════════════════════════════════ */
 
 function Home(): React.JSX.Element {
-  const { completedExperiments } = useGameState();
+  const { completedExperiments, completedSteps, hasLegacyProgress } = useGameState();
+  const [query, setQuery] = useState('');
+  const completed = new Set(completedExperiments);
+  const terms = query.toLowerCase().split(/[\s–—-]+/).filter(Boolean);
 
-  const getCompletionPercent = (mod: ModuleConfig): number => {
-    const modExps = EXPERIMENTS.filter((e) => e.moduleId === mod.id);
-    if (modExps.length === 0) return 0;
-    const completed = modExps.filter((e) => completedExperiments.includes(e.id)).length;
-    return Math.round((completed / modExps.length) * 100);
-  };
+  const modules = MODULES.map((module, index) => {
+    const previousModule = MODULES[index - 1];
+    const prerequisite = previousModule?.experimentIds.some((id) => !completed.has(id))
+      ? previousModule.title
+      : null;
+    const experiments = getExperimentsByModule(module.id);
+    const completionPercent = Math.round(
+      100 * experiments.filter(({ id }) => completed.has(id)).length / experiments.length
+    );
 
-  const isModuleLocked = (index: number): boolean => {
-    if (index === 0) return false;
-    const prevModule = MODULES[index - 1];
-    return getCompletionPercent(prevModule) < 100;
-  };
+    return { module, prerequisite, experiments, completionPercent };
+  });
+
+  const catalog = modules.flatMap(({ module, prerequisite, experiments }) =>
+    experiments.map((experiment, index) => {
+      const previousExperiment = experiments[index - 1];
+      const requiredExperiment = previousExperiment && !completed.has(previousExperiment.id)
+        ? previousExperiment.title
+        : null;
+
+      return {
+        experiment,
+        module,
+        prerequisite: prerequisite ?? requiredExperiment,
+        path: `/experiment/${module.id}/${experiment.id}`,
+        completed: completed.has(experiment.id),
+        started: Boolean(completedSteps[experiment.id]?.length),
+      };
+    })
+  );
+  const available = catalog.filter((entry) => !entry.prerequisite && !entry.completed);
+  const next = available.find((entry) => entry.started) ?? available[0];
+  const matches = terms.length > 0 ? catalog.filter(({ experiment, module }) => {
+    const text = `${experiment.title} ${experiment.description} ${module.title} ${module.description}`.toLowerCase();
+    return terms.every((term) => text.includes(term));
+  }) : [];
 
   return (
     <div style={styles.page}>
@@ -362,22 +389,84 @@ function Home(): React.JSX.Element {
       >
         <h1 style={styles.title}>Virtual Gait Lab</h1>
         <p style={styles.subtitle}>
-          Master gait biomechanics through 32 interactive experiments across 8 progressive modules.
+          Explore gait biomechanics through {EXPERIMENTS.length} interactive experiments across {MODULES.length} modules.
         </p>
       </motion.div>
 
-      {/* Module Grid */}
-      <div style={styles.grid}>
-        {MODULES.map((mod, i) => (
-          <ModuleCard
-            key={mod.id}
-            module={mod}
-            index={i}
-            isLocked={isModuleLocked(i)}
-            completionPercent={getCompletionPercent(mod)}
+      {hasLegacyProgress && (
+        <p className="lab-match-count" style={{ maxWidth: '760px', margin: '0 auto 16px' }}>
+          Earlier progress is preserved on this device. The revised lab records new scores separately.
+        </p>
+      )}
+      <section className="lab-finder" aria-label="Find an experiment">
+        {next && (
+          <div className="lab-next">
+            <div>
+              <h2>{next.experiment.title}</h2>
+              <p>{next.module.title} · {next.experiment.estimatedTime}</p>
+            </div>
+            <Link className="btn-primary lab-action" to={next.path}>
+              {next.started ? 'Continue experiment' : 'Start experiment'}
+            </Link>
+          </div>
+        )}
+
+        <label className="lab-search">
+          Search experiments
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Try cadence, heel strike, or sensor fusion"
           />
-        ))}
-      </div>
+        </label>
+
+        {terms.length > 0 && (
+          <>
+            <p className="lab-match-count" role="status">
+              {matches.length === 0 ? 'No experiments match your search.' :
+                `${matches.length} ${matches.length === 1 ? 'experiment' : 'experiments'} found`}
+            </p>
+            {matches.length > 0 && (
+              <ul className="lab-search-results">
+                {matches.map(({ experiment, module, prerequisite, path, completed, started }) => {
+                  const action = completed ? 'Review' : started ? 'Continue' : 'Open';
+
+                  return (
+                    <li key={experiment.id}>
+                      <div>
+                        <h3>{experiment.title}</h3>
+                        <p>{module.title} · {experiment.difficulty} · {experiment.estimatedTime}</p>
+                      </div>
+                      {prerequisite ? (
+                        <p>Locked until you complete {prerequisite}.</p>
+                      ) : (
+                        <Link className="btn-secondary lab-action" to={path} aria-label={`${action} ${experiment.title}`}>
+                          {action}
+                        </Link>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </>
+        )}
+      </section>
+
+      {terms.length === 0 && (
+        <div style={styles.grid}>
+          {modules.map(({ module, prerequisite, completionPercent }, i) => (
+            <ModuleCard
+              key={module.id}
+              module={module}
+              index={i}
+              isLocked={Boolean(prerequisite)}
+              completionPercent={completionPercent}
+            />
+          ))}
+        </div>
+      )}
 
       {/* Responsive override */}
       <style>{`

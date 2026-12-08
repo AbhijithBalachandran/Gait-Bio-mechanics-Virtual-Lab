@@ -1,6 +1,8 @@
 // src/components/QuizEngine.tsx
 import React, { useState, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useParams } from 'react-router-dom';
+import { useGameState } from '../context/GameState';
 
 /* ═══════════════════════════════════════════════════════
    Types
@@ -40,6 +42,7 @@ export type QuizQuestion = MCQuestion | DragDropQuestion | FillInQuestion;
 export interface QuizResult {
   questionId: string;
   score: number;
+  answer: string;
   maxScore: number;
   attempts: number;
 }
@@ -56,7 +59,7 @@ interface QuizEngineProps {
 
 interface MCProps {
   question: MCQuestion;
-  onAnswer: (score: number) => void;
+  onAnswer: (score: number, answer: string, attempts: number) => void;
 }
 
 function MultipleChoice({ question, onAnswer }: MCProps): React.JSX.Element {
@@ -77,10 +80,10 @@ function MultipleChoice({ question, onAnswer }: MCProps): React.JSX.Element {
         const score = isCorrect ? (newAttempts === 1 ? 100 : 50) : 0;
         // Force show correct on fail
         if (!isCorrect) setSelected(question.correctIndex);
-        setTimeout(() => onAnswer(score), 1200);
+        setTimeout(() => onAnswer(score, question.options[idx], newAttempts), 1200);
       }
     },
-    [answered, attempts, question.correctIndex, onAnswer]
+    [answered, question.correctIndex, question.options, attempts, onAnswer]
   );
 
   return (
@@ -186,7 +189,7 @@ function MultipleChoice({ question, onAnswer }: MCProps): React.JSX.Element {
 
 interface DDProps {
   question: DragDropQuestion;
-  onAnswer: (score: number) => void;
+  onAnswer: (score: number, answer: string, attempts: number) => void;
 }
 
 function DragDrop({ question, onAnswer }: DDProps): React.JSX.Element {
@@ -217,7 +220,8 @@ function DragDrop({ question, onAnswer }: DDProps): React.JSX.Element {
   React.useEffect(() => {
     if (allPlaced) {
       const score = Math.round((Object.keys(placements).length / question.zones.length) * 100);
-      setTimeout(() => onAnswer(score), 800);
+      const timer = setTimeout(() => onAnswer(score, Object.values(placements).join(', '), 1), 800);
+      return () => clearTimeout(timer);
     }
   }, [allPlaced, placements, question.zones.length, onAnswer]);
 
@@ -304,7 +308,7 @@ function DragDrop({ question, onAnswer }: DDProps): React.JSX.Element {
 
 interface FIProps {
   question: FillInQuestion;
-  onAnswer: (score: number) => void;
+  onAnswer: (score: number, answer: string, attempts: number) => void;
 }
 
 function FillIn({ question, onAnswer }: FIProps): React.JSX.Element {
@@ -318,13 +322,13 @@ function FillIn({ question, onAnswer }: FIProps): React.JSX.Element {
 
     setSubmitted(true);
     const diff = Math.abs(numVal - question.correctAnswer);
-    const toleranceAbs = question.correctAnswer * (question.tolerance / 100);
+    const toleranceAbs = Math.abs(question.correctAnswer) * (question.tolerance / 100);
     const isCorrect = diff <= toleranceAbs;
 
     let score = isCorrect ? 100 : 0;
     if (usedHint) score = Math.round(score * 0.8);
 
-    setTimeout(() => onAnswer(score), 1200);
+    setTimeout(() => onAnswer(score, value, 1), 1200);
   }, [value, question.correctAnswer, question.tolerance, usedHint, onAnswer]);
 
   const isCorrect = useMemo((): boolean | null => {
@@ -332,7 +336,7 @@ function FillIn({ question, onAnswer }: FIProps): React.JSX.Element {
     const numVal = parseFloat(value);
     if (isNaN(numVal)) return false;
     const diff = Math.abs(numVal - question.correctAnswer);
-    return diff <= question.correctAnswer * (question.tolerance / 100);
+    return diff <= Math.abs(question.correctAnswer) * (question.tolerance / 100);
   }, [submitted, value, question.correctAnswer, question.tolerance]);
 
   return (
@@ -424,18 +428,22 @@ function FillIn({ question, onAnswer }: FIProps): React.JSX.Element {
    ═══════════════════════════════════════════════════════ */
 
 function QuizEngine({ questions, onComplete, mode = 'quiz' }: QuizEngineProps): React.JSX.Element {
+  const { expId } = useParams();
+  const { savePrediction } = useGameState();
   const [currentIdx, setCurrentIdx] = useState<number>(0);
   const [results, setResults] = useState<QuizResult[]>([]);
   const [isComplete, setIsComplete] = useState<boolean>(false);
 
   const handleAnswer = useCallback(
-    (score: number): void => {
+    (score: number, answer: string, attempts: number): void => {
       const q = questions[currentIdx];
+      if (mode === 'prediction' && expId) savePrediction(expId, q.id, answer, score > 0);
       const result: QuizResult = {
         questionId: q.id,
         score,
+        answer,
         maxScore: 100,
-        attempts: 1,
+        attempts,
       };
 
       const newResults = [...results, result];
@@ -451,7 +459,7 @@ function QuizEngine({ questions, onComplete, mode = 'quiz' }: QuizEngineProps): 
         onComplete?.(newResults, totalScore);
       }
     },
-    [currentIdx, questions, results, onComplete]
+    [currentIdx, questions, results, onComplete, mode, expId, savePrediction]
   );
 
   if (isComplete) {

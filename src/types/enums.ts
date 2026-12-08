@@ -6,6 +6,7 @@ export enum GaitPhase {
   MidStance = 'MidStance',
   HeelOff = 'HeelOff',
   ToeOff = 'ToeOff',
+  InitialSwing = 'InitialSwing',
   MidSwing = 'MidSwing',
   TerminalSwing = 'TerminalSwing',
 }

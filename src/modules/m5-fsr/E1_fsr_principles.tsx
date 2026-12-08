@@ -1,6 +1,5 @@
 // src/modules/m5-fsr/E1_fsr_principles.tsx
-import React, { useState, useEffect, useRef } from 'react';
-import { motion } from 'framer-motion';
+import React, { useState } from 'react';
 import ExperimentShell, { StepConfig } from '../../components/ExperimentShell';
 import PredictionsStep, { PredictionQuestion } from '../../steps/PredictionsStep';
 import SummaryCard from '../../components/SummaryCard';
@@ -22,13 +21,13 @@ function TheoryStep(): React.JSX.Element {
       <div style={{ padding: '16px', background: 'var(--bg2)', borderRadius: '8px', marginBottom: '16px' }}>
         <strong>Circuit Principle:</strong>
         <p>
-          Typically setup in a voltage divider. FSR resistance drops from ~1MΩ (no force) to ~200Ω (full force).
+          In this circuit the output is measured across the fixed resistor. Real force ranges and resistance depend on sensor construction and actuator geometry.
           <br/>
           <em>V_out = Vcc × R2 / (FSR + R2)</em>
         </p>
       </div>
       <p>
-        <strong>Statistics:</strong> Cost ~$5, measure 0-100N per sensor, respond in &lt;1ms.
+        <strong>Statistics:</strong> Use a measured calibration curve over the chosen force range. The 0–100 N slider is a simulation.
       </p>
       <p>
         <strong>Clinical Note:</strong> Plantar pressure measurement is critical in diabetic foot care to prevent foot ulcers by identifying high-pressure areas.
@@ -59,133 +58,65 @@ const PREDICTIONS: PredictionQuestion[] = [
   },
   {
     id: 'e1-p3',
-    question: 'Normal heel pressure at heel strike?',
-    options: ['50N', '100N', '200N', '500N'],
+    question: 'Which measurement is expressed in newtons?',
+    options: ['Pressure', 'Voltage', 'Resistance', 'Force'],
     correctIndex: 3,
-    explanation: 'Peak vertical force exceeds body weight. For a 70kg person, that can be 500N+ on the heel.',
-    hint: 'Ground reaction forces often exceed body weight during normal walking.',
+    explanation: 'Force is measured in newtons. Pressure is force divided by area and can be expressed in pascals.',
+    hint: 'A pressure value needs an area denominator.',
   },
 ];
 
 /* ═══════════════════════════════════════════════════════
    Step 3: Interactive FSR
    ═══════════════════════════════════════════════════════ */
+function resistanceAt(force: number): number {
+  return Math.max(200, 500000 / (1 + 3 * force));
+}
+function voltageAt(force: number): number {
+  return 5 * 3300 / (3300 + resistanceAt(force));
+}
+
 function InteractiveFSR({ onComplete }: { onComplete: (score: number) => void }): React.JSX.Element {
-  const [force, setForce] = useState<number>(0);
-  const [holding, setHolding] = useState<boolean>(false);
-  
-  const vcc = 5;
-  const r2 = 3300; // 3.3k ohm
-  const resistance = force === 0 ? 1000000 : Math.max(200, 1000000 / (1 + force * 100));
-  const vout = vcc * (r2 / (resistance + r2));
-
-  const [calPoints, setCalPoints] = useState<{ x: number; y: number }[]>([]);
-
-  useEffect(() => {
-    let interval: number;
-    if (holding) {
-      interval = window.setInterval(() => {
-        setForce((f) => Math.min(100, f + 2)); // ramp up
-      }, 50);
-    } else {
-      interval = window.setInterval(() => {
-        setForce((f) => Math.max(0, f - 5)); // release quickly
-      }, 50);
-    }
-    return () => clearInterval(interval);
-  }, [holding]);
-
-  const recordCalibrationPoint = () => {
-    if (calPoints.length >= 3) return;
-    setCalPoints(prev => [...prev, { x: force, y: vout }]);
-    if (calPoints.length === 2) {
-      setTimeout(() => onComplete(100), 1000);
-    }
-  };
-
+  const [force, setForce] = useState(0);
+  const [calibration, setCalibration] = useState<number[]>([]);
+  const [submitted, setSubmitted] = useState(false);
+  const points = [...calibration].sort((a, b) => a - b);
+  const referenceForce = 53;
+  const mysteryVoltage = voltageAt(referenceForce);
+  const upper = points.findIndex((point) => voltageAt(point) >= mysteryVoltage);
+  const lower = points[upper - 1];
+  const high = points[upper];
+  const estimate = upper > 0 ? lower + (high - lower) * (mysteryVoltage - voltageAt(lower)) / (voltageAt(high) - voltageAt(lower)) : null;
+  const coveredRange = points.length >= 3 && points[0] <= 10 && points[points.length - 1] >= 90;
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-      <h2>Interactive FSR Sensor</h2>
-      <p>Press and hold the sensor below to apply force. Try to record 3 calibration points at different force levels.</p>
-      
-      <div style={{ display: 'flex', gap: '32px' }}>
-        <div style={{ flex: 1 }}>
-          <motion.button
-            onMouseDown={() => setHolding(true)}
-            onMouseUp={() => setHolding(false)}
-            onMouseLeave={() => setHolding(false)}
-            onTouchStart={() => setHolding(true)}
-            onTouchEnd={() => setHolding(false)}
-            animate={{ scale: holding ? 0.95 : 1 }}
-            style={{
-              width: '120px',
-              height: '120px',
-              borderRadius: '50%',
-              background: `radial-gradient(circle, var(--teal) ${force}%, var(--bg2) ${force + 10}%)`,
-              border: '2px solid var(--accent)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              userSelect: 'none',
-              marginBottom: '16px'
-            }}
-          >
-            PRESS ME
-          </motion.button>
-          
-          <button className="btn-secondary" onClick={recordCalibrationPoint} disabled={calPoints.length >= 3}>
-            Record Point ({calPoints.length}/3)
-          </button>
-        </div>
-        
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div>
-            <label>Force (N): {force.toFixed(1)} N</label>
-            <div className="progress-bar"><div className="progress-bar__fill" style={{ width: `${force}%` }} /></div>
-          </div>
-          <div>
-            <label>Resistance (Ω): {(resistance / 1000).toFixed(1)} kΩ</label>
-            <div className="progress-bar"><div className="progress-bar__fill" style={{ width: `${Math.min(100, resistance / 10000)}%`, background: 'var(--amber)' }} /></div>
-          </div>
-          <div>
-            <label>Voltage (V): {vout.toFixed(2)} V</label>
-            <div className="progress-bar"><div className="progress-bar__fill" style={{ width: `${(vout / 5) * 100}%`, background: 'var(--teal)' }} /></div>
-          </div>
-        </div>
+    <div className="lab-stack">
+      <h2>Calibrate a simulated force sensor</h2>
+      <p>Record at least three distinct known loads spanning the range. The calibration estimates an unknown force by interpolating between recorded voltages.</p>
+      <label>Known force {force} N
+        <input type="range" min={0} max={100} value={force} disabled={submitted} onChange={(event) => setForce(Number(event.target.value))} />
+      </label>
+      <p>Resistance {(resistanceAt(force) / 1000).toFixed(2)} kΩ · Voltage {voltageAt(force).toFixed(3)} V</p>
+      <div className="lab-actions">
+        <button className="btn-secondary" type="button" disabled={submitted || points.includes(force)} onClick={() => setCalibration([...calibration, force])}>Record calibration point</button>
+        <button className="btn-secondary" type="button" disabled={submitted || !points.length} onClick={() => setCalibration([])}>Clear points</button>
       </div>
-
-      <div style={{ height: '240px', background: 'var(--card)', padding: '16px', borderRadius: '8px' }}>
-        <Scatter
-          options={{
-            maintainAspectRatio: false,
-            scales: {
-              x: { title: { display: true, text: 'Force (N)' }, min: 0, max: 100 },
-              y: { title: { display: true, text: 'Voltage (V)' }, min: 0, max: 5 }
-            }
-          }}
-          data={{
-            datasets: [
-              {
-                label: 'Calibration Curve',
-                data: calPoints,
-                backgroundColor: '#52e5a0',
-                pointRadius: 6,
-              }
-            ]
-          }}
-        />
+      <p>Recorded points: {points.map((point) => `${point} N → ${voltageAt(point).toFixed(3)} V`).join(', ') || 'none'}</p>
+      <div style={{ height: 220 }}>
+        <Scatter data={{ datasets: [{ label: 'Calibration points', data: points.map((point) => ({ x: point, y: voltageAt(point) })), backgroundColor: '#52e5a0' }] }}
+          options={{ maintainAspectRatio: false, scales: { x: { min: 0, max: 100, title: { display: true, text: 'Known force (N)' } }, y: { min: 0, max: 5, title: { display: true, text: 'Voltage (V)' } } } }} />
       </div>
+      <p>Unknown load voltage {mysteryVoltage.toFixed(3)} V · Estimated force {estimate === null ? 'needs bracketing points' : `${estimate.toFixed(1)} N`}</p>
+      {!submitted && <button className="btn-primary" type="button" disabled={!coveredRange || estimate === null} onClick={() => {
+        if (estimate === null) return;
+        setSubmitted(true);
+        onComplete(Math.max(0, 100 - 4 * Math.abs(estimate - referenceForce)));
+      }}>Check calibration</button>}
+      {submitted && <p>Known check load {referenceForce} N. Error {Math.abs((estimate ?? 0) - referenceForce).toFixed(1)} N.</p>}
     </div>
   );
 }
 
-/* ═══════════════════════════════════════════════════════
-   Main Experiment Component
-   ═══════════════════════════════════════════════════════ */
 export default function E1FsrPrinciples(): React.JSX.Element {
-  const [interactiveScore, setInteractiveScore] = useState<number>(0);
-  const [predictionsScore, setPredictionsScore] = useState<number>(0);
 
   const steps: StepConfig[] = [
     {
@@ -198,13 +129,14 @@ export default function E1FsrPrinciples(): React.JSX.Element {
       id: 'predictions',
       name: 'Predictions',
       xpReward: 50,
-      component: <PredictionsStep questions={PREDICTIONS} onComplete={setPredictionsScore} />,
+      render: (reportScore) => <PredictionsStep questions={PREDICTIONS} onComplete={reportScore} />,
     },
     {
       id: 'interactive',
       name: 'Interactive FSR',
       xpReward: 100,
-      component: <InteractiveFSR onComplete={setInteractiveScore} />,
+      minScore: 60,
+      render: (reportScore) => <InteractiveFSR onComplete={reportScore} />,
     },
     {
       id: 'summary',
@@ -215,7 +147,6 @@ export default function E1FsrPrinciples(): React.JSX.Element {
           experimentTitle="FSR Principles"
           keyFormula="V_out = Vcc × R2 / (FSR + R2)"
           keyConcept="An FSR is a non-linear sensor whose resistance decreases as applied force increases, making it ideal for detecting foot pressure."
-          score={Math.round((predictionsScore + interactiveScore) / 2) || 100}
           moduleId="m5"
         />
       ),

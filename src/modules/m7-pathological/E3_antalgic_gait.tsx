@@ -27,10 +27,10 @@ function TheoryStep(): React.JSX.Element {
         <strong>Common Causes:</strong> Osteoarthritis (hip/knee), acute trauma, plantar fasciitis (foot pain).
       </p>
       <p>
-        <strong>Statistic:</strong> Antalgic gait stance asymmetry typically exceeds a 20% difference between left and right sides.
+        <strong>Statistic:</strong> The load and duration values below are fictional examples. A threshold alone cannot determine a cause.
       </p>
       <p>
-        <strong>Clinical Note:</strong> Identifying an antalgic pattern helps clinicians localize the source of pain even before radiography.
+        <strong>Clinical Note:</strong> Pain location and cause require history, examination, and other evidence.
       </p>
     </div>
   );
@@ -47,7 +47,7 @@ function AntalgicLab({ onComplete }: { onComplete: (score: number) => void }): R
   const dataStance = [600, 380]; // ms, Left vs Right
   const dataGRF = [110, 75]; // % Body Weight, Left vs Right
   // Right side is painful (shorter stance, lower GRF)
-  // Asymmetry % = |600-380| / 600 approx 36%
+  const index = Math.abs(dataStance[0] - dataStance[1]) / ((dataStance[0] + dataStance[1]) / 2) * 100;
   
   const handleSelect = (key: string, val: string) => {
     if (!submitted) setAnswers(prev => ({ ...prev, [key]: val }));
@@ -56,8 +56,8 @@ function AntalgicLab({ onComplete }: { onComplete: (score: number) => void }): R
   const handleSubmit = () => {
     let s = 0;
     if (answers.side === 'right') s += 34;
-    if (answers.asymmetry === '>20%') s += 33;
-    if (answers.cause === 'hip_knee') s += 33;
+    if (answers.asymmetry === '45%') s += 33;
+    if (answers.cause === 'unresolved') s += 33;
     
     setScore(s);
     setSubmitted(true);
@@ -68,10 +68,10 @@ function AntalgicLab({ onComplete }: { onComplete: (score: number) => void }): R
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-      <h2>Antalgic Diagnostic Challenge</h2>
+      <h2>Antalgic pattern interpretation</h2>
       <p>Analyze the <strong>Ground Reaction Force (Peak)</strong> and <strong>Stance Duration</strong> bar charts to answer the clinical questions.</p>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
+      <div className="lab-phone-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
         <div style={{ height: '250px', background: 'var(--bg2)', padding: '16px', borderRadius: '8px' }}>
           <Bar 
             options={{ maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { title: { display: true, text: 'Stance Duration (ms)' } } } }}
@@ -94,26 +94,26 @@ function AntalgicLab({ onComplete }: { onComplete: (score: number) => void }): R
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', background: 'var(--card)', padding: '20px', borderRadius: '8px', border: '1px solid var(--border)' }}>
         <div>
-          <h4>1. Which side is painful?</h4>
-          <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
+          <h4>1. Which side shows shorter stance and lower loading?</h4>
+          <div className="lab-phone-row" style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
             <button className={answers.side === 'left' ? 'btn-primary' : 'btn-ghost'} onClick={() => handleSelect('side', 'left')}>Left Side</button>
             <button className={answers.side === 'right' ? 'btn-primary' : 'btn-ghost'} onClick={() => handleSelect('side', 'right')}>Right Side</button>
           </div>
         </div>
 
         <div>
-          <h4>2. What is the approximate stance asymmetry magnitude?</h4>
-          <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
-            <button className={answers.asymmetry === '<10%' ? 'btn-primary' : 'btn-ghost'} onClick={() => handleSelect('asymmetry', '<10%')}>&lt;10% (Normal)</button>
-            <button className={answers.asymmetry === '>20%' ? 'btn-primary' : 'btn-ghost'} onClick={() => handleSelect('asymmetry', '>20%')}>&gt;20% (Antalgic)</button>
+          <h4>2. What is the absolute difference divided by the mean stance time, as a percentage?</h4>
+          <div className="lab-phone-row" style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
+            <button className={answers.asymmetry === '<10%' ? 'btn-primary' : 'btn-ghost'} onClick={() => handleSelect('asymmetry', '<10%')}>Below 10%</button>
+            <button className={answers.asymmetry === '45%' ? 'btn-primary' : 'btn-ghost'} onClick={() => handleSelect('asymmetry', '45%')}>About 45%</button>
           </div>
         </div>
 
         <div>
-          <h4>3. Which joint is MOST likely affected reducing GRF so heavily?</h4>
-          <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
-            <button className={answers.cause === 'toe' ? 'btn-primary' : 'btn-ghost'} onClick={() => handleSelect('cause', 'toe')}>Big Toe Blister</button>
-            <button className={answers.cause === 'hip_knee' ? 'btn-primary' : 'btn-ghost'} onClick={() => handleSelect('cause', 'hip_knee')}>Hip/Knee Osteoarthritis</button>
+          <h4>3. What can these traces establish about the site of pain?</h4>
+          <div className="lab-phone-row" style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
+            <button className={answers.cause === 'toe' ? 'btn-primary' : 'btn-ghost'} onClick={() => handleSelect('cause', 'toe')}>The toe is the source</button>
+            <button className={answers.cause === 'unresolved' ? 'btn-primary' : 'btn-ghost'} onClick={() => handleSelect('cause', 'unresolved')}>Site needs clinical information</button>
           </div>
         </div>
       </div>
@@ -121,11 +121,11 @@ function AntalgicLab({ onComplete }: { onComplete: (score: number) => void }): R
       {submitted && (
         <div style={{ padding: '16px', background: score > 90 ? '#52e5a020' : '#ff525220', borderRadius: '8px' }}>
           <strong>Score: {score}%</strong><br/>
-          The right side is clearly affected (shorter stance, lower force). The asymmetry is massive (~36%), indicating a major weight-bearing joint like the hip or knee is affected to cause such drastic offloading.
+          The right side has shorter stance and lower peak force. The symmetry index is {index.toFixed(1)}%. The source of pain needs other evidence.
         </div>
       )}
 
-      {!submitted && <button className="btn-primary" disabled={!isReady} onClick={handleSubmit}>Submit Clinical Diagnosis</button>}
+      {!submitted && <button className="btn-primary" disabled={!isReady} onClick={handleSubmit}>Check interpretation</button>}
     </div>
   );
 }
@@ -134,7 +134,6 @@ function AntalgicLab({ onComplete }: { onComplete: (score: number) => void }): R
    Main Component
    ═══════════════════════════════════════════════════════ */
 export default function E3AntalgicGait(): React.JSX.Element {
-  const [labScore, setLabScore] = useState(0);
 
   const steps: StepConfig[] = [
     {
@@ -145,9 +144,10 @@ export default function E3AntalgicGait(): React.JSX.Element {
     },
     {
       id: 'interactive',
-      name: 'Diagnostic Challenge',
+      name: 'Pattern Interpretation',
       xpReward: 150,
-      component: <AntalgicLab onComplete={setLabScore} />,
+      minScore: 60,
+      render: (reportScore) => <AntalgicLab onComplete={reportScore} />,
     },
     {
       id: 'summary',
@@ -158,7 +158,6 @@ export default function E3AntalgicGait(): React.JSX.Element {
           experimentTitle="Antalgic Gait Analysis"
           keyFormula="Avoidance = ↓ Stance Time + ↓ GRF"
           keyConcept="An antalgic gait is a compensatory pattern designed to reduce time and force on a painful limb, leading to severe temporal and kinetic asymmetry."
-          score={labScore || 100}
           moduleId="m7"
         />
       ),

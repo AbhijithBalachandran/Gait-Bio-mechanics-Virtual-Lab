@@ -1,6 +1,7 @@
 // src/steps/ReflectionStep.tsx
 import React, { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
+import { useParams } from 'react-router-dom';
 import { useGameState } from '../context/GameState';
 
 /* ═══════════════════════════════════════════════════════
@@ -28,22 +29,20 @@ interface ReflectionStepProps {
 
 function ReflectionStep({ questions, onComplete }: ReflectionStepProps): React.JSX.Element {
   const { predictions } = useGameState();
+  const { expId } = useParams();
   const [currentIdx, setCurrentIdx] = useState<number>(0);
   const [isComplete, setIsComplete] = useState<boolean>(false);
 
   const matchResults = useMemo(() => {
     return questions.map((q) => {
-      const predRecord = predictions['predictions'] ?? {};
-      const predValue = predRecord[q.predictionKey];
-      const predScore = predValue !== undefined ? parseInt(predValue, 10) : undefined;
-      const matched = predScore !== undefined && predScore >= 50;
+      const prediction = predictions[expId ?? '']?.[q.predictionKey];
       return {
         ...q,
-        predicted: predScore !== undefined ? `${predScore}% correct` : 'No prediction',
-        wasCorrect: matched,
+        predicted: prediction?.answer ?? 'No prediction',
+        wasCorrect: prediction?.correct ?? false,
       };
     });
-  }, [questions, predictions]);
+  }, [questions, predictions, expId]);
 
   const handleNext = (): void => {
     if (currentIdx + 1 < questions.length) {
@@ -85,8 +84,8 @@ function ReflectionStep({ questions, onComplete }: ReflectionStepProps): React.J
         </div>
         <p style={{ fontSize: '0.8125rem', color: 'var(--text2)', marginBottom: '16px', lineHeight: 1.7 }}>
           {correctCount >= questions.length / 2
-            ? 'Great scientific intuition! Your predictions aligned well with the experimental data.'
-            : 'Science is about learning from surprises! The discrepancies between prediction and observation are where the deepest learning happens.'}
+            ? 'Review the reference explanations for each prediction.'
+            : 'Review the reference explanations for the predictions that differed.'}
         </p>
 
         {/* Summary table */}
@@ -134,7 +133,7 @@ function ReflectionStep({ questions, onComplete }: ReflectionStepProps): React.J
         🔍 Reflect & Compare
       </h2>
       <p style={{ fontSize: '0.8125rem', color: 'var(--text3)', marginBottom: '20px' }}>
-        Compare your predictions with actual results ({currentIdx + 1}/{questions.length})
+        Compare your predictions with the reference answers ({currentIdx + 1}/{questions.length})
       </p>
 
       {current && (
@@ -154,7 +153,7 @@ function ReflectionStep({ questions, onComplete }: ReflectionStepProps): React.J
             {current.question}
           </h3>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
+          <div className="lab-phone-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
             {/* Prediction */}
             <div
               style={{
@@ -184,7 +183,7 @@ function ReflectionStep({ questions, onComplete }: ReflectionStepProps): React.J
               }}
             >
               <div style={{ fontSize: '0.625rem', color: 'var(--text3)', textTransform: 'uppercase', marginBottom: '6px' }}>
-                Actual Result
+                Reference answer
               </div>
               <div style={{ fontSize: '1.125rem', fontWeight: 700, fontFamily: 'var(--mono)', color: 'var(--teal)' }}>
                 {current.actualValue} {current.unit}

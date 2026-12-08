@@ -26,6 +26,7 @@ function seededGaussian(rng: () => number): number {
    ═══════════════════════════════════════════════════════ */
 
 export type Gender = 'male' | 'female' | 'other';
+export type Segment = 'foot' | 'shank' | 'thigh';
 export type Pathology = 'normal' | 'parkinsonian' | 'hemiplegic' | 'antalgic';
 
 export interface GaitInput {
@@ -39,6 +40,7 @@ export interface GaitInput {
   noise?: number;
   pathology?: Pathology;
   seed?: number;
+  segment?: Segment;
 }
 
 export interface GaitDataPoint {
@@ -61,6 +63,13 @@ export interface GaitSignals {
   grfVertical: number[];
   grfAP: number[];
   grfML: number[];
+  rightGrfVertical: number[];
+  leftContact: boolean[];
+  rightContact: boolean[];
+  phase: number[];
+  hipAngleRight: number[];
+  kneeAngleRight: number[];
+  ankleAngleRight: number[];
   timeArray: number[];
 }
 
@@ -71,6 +80,9 @@ export interface SpatiotemporalParams {
   speed: number;
   cycleTime: number;
   stanceRatio: number;
+  rightStanceRatio: number;
+  totalDistance: number;
+  locomotion: 'walk' | 'run';
   swingRatio: number;
   totalStrides: number;
   duration: number;
@@ -84,242 +96,161 @@ export interface GaitData {
   nSamples: number;
 }
 
-/* ═══════════════════════════════════════════════════════
-   Pathological Modifiers
-   ═══════════════════════════════════════════════════════ */
+export const SAMPLE_RATE = 100;
+export const MAX_SAMPLES = 60_000;
+const STANDARD_GRAVITY = 9.81;
 
-interface PathologyModifiers {
-  amplitudeScale: number;
-  frequencyScale: number;
-  stepLengthScale: number;
-  noiseAdd: number;
-  leftStanceRatio: number;
-  rightStanceRatio: number;
-  leftGyroYScale: number;
-  rightGrfScale: number;
+function clamp(value: number, minimum: number, maximum: number): number {
+  return Math.max(minimum, Math.min(value, maximum));
 }
 
-function getPathologyModifiers(pathology: Pathology): PathologyModifiers {
-  const defaults: PathologyModifiers = {
-    amplitudeScale: 1.0,
-    frequencyScale: 1.0,
-    stepLengthScale: 1.0,
-    noiseAdd: 0,
-    leftStanceRatio: 0.6,
-    rightStanceRatio: 0.6,
-    leftGyroYScale: 1.0,
-    rightGrfScale: 1.0,
-  };
-
-  switch (pathology) {
-    case 'parkinsonian':
-      return {
-        ...defaults,
-        amplitudeScale: 0.6,
-        frequencyScale: 1.3,
-        stepLengthScale: 0.65,
-        noiseAdd: 0.25,
-      };
-    case 'hemiplegic':
-      return {
-        ...defaults,
-        leftGyroYScale: 0.5,
-        leftStanceRatio: 0.65,
-        rightStanceRatio: 0.58,
-      };
-    case 'antalgic':
-      return {
-        ...defaults,
-        rightStanceRatio: 0.45,
-        rightGrfScale: 0.70,
-      };
-    default:
-      return defaults;
+/** A periodic, dimensionless teaching template, interpolated between landmarks. */
+function curve(points: readonly (readonly [number, number])[], x: number): number {
+  for (let i = 1; i < points.length; i++) {
+    const [rightX, rightY] = points[i];
+    if (x <= rightX) {
+      const [leftX, leftY] = points[i - 1];
+      const t = (x - leftX) / (rightX - leftX);
+      return leftY + (rightY - leftY) * t * t * (3 - 2 * t);
+    }
   }
+  return points[points.length - 1][1];
 }
 
-/* ═══════════════════════════════════════════════════════
-   Main Generator
-   ═══════════════════════════════════════════════════════ */
+// Qualitative sagittal-plane walking landmarks. Degrees, flexion/dorsiflexion positive.
+const HIP = [[0, 30], [.1, 27], [.49, -14], [.62, -7], [.88, 32], [1, 30]] as const;
+const KNEE = [[0, 5], [.14, 18], [.42, 5], [.60, 37], [.74, 61], [.95, 8], [1, 5]] as const;
+const ANKLE = [[0, 0], [.09, -7], [.47, 10], [.60, -18], [.78, 2], [1, 0]] as const;
+const FOOT_ORIENTATION = [[0, 12], [.13, 0], [.43, 0], [.63, -27], [.82, 17], [1, 12]] as const;
+const WALK_VERTICAL = [[0, 0], [.25, 1.15], [.50, .78], [.8, 1.10], [1, 0]] as const;
+const WALK_AP = [[0, 0], [.20, -.19], [.5, 0], [.78, .20], [1, 0]] as const;
+
+export function getGaitParameters(input: GaitInput): SpatiotemporalParams {
+  const { height_cm, weight_kg, age, distance_m, gravity = STANDARD_GRAVITY, pathology = 'normal' } = input;
+  const values = [height_cm, weight_kg, age, distance_m, gravity, input.speed_ms ?? 1];
+  if (values.some((value) => !Number.isFinite(value) || value <= 0)) {
+    throw new RangeError('Height, mass, age, distance, gravity, and walking speed must be positive finite values.');
+  }
+
+  const ageScale = clamp(1 - Math.max(0, age - 60) * .003, .75, 1);
+  const anthropometricScale = input.gender === 'female' ? .94 : input.gender === 'male' ? 1 : .97;
+  const normalStep = .413 * (height_cm / 100) * ageScale * anthropometricScale;
+  const normalCadence = (input.gender === 'female' ? 121 : input.gender === 'male' ? 117 : 119);
+  const referenceSpeed = normalStep * normalCadence / 60;
+  const sizeFactor = pathology === 'parkinsonian' ? .65 : pathology === 'normal' ? 1 : .85;
+  const cadenceFactor = pathology === 'parkinsonian' ? 1.3 : 1;
+  const gravityFactor = Math.sqrt(gravity / STANDARD_GRAVITY);
+  const requestedSpeed = input.speed_ms;
+  const cadenceEstimate = normalCadence * cadenceFactor * gravityFactor *
+    (requestedSpeed === undefined ? 1 : Math.sqrt(requestedSpeed / referenceSpeed));
+  const samplesPerStride = Math.round(120 * SAMPLE_RATE / cadenceEstimate);
+  if (samplesPerStride < 16 || samplesPerStride > MAX_SAMPLES) {
+    throw new RangeError('This speed and gravity are outside the simulator\'s supported recording range.');
+  }
+
+  const cycleTime = samplesPerStride / SAMPLE_RATE;
+  const cadence = 120 / cycleTime;
+  const stepLength = requestedSpeed === undefined ? normalStep * sizeFactor : requestedSpeed * 60 / cadence;
+  const strideLength = 2 * stepLength;
+  const speed = stepLength * cadence / 60;
+  const locomotion = speed >= 3 ? 'run' : 'walk';
+  const walkingStance = clamp(.60 - .065 * (speed - 1.20), .50, .69);
+  const baseStance = locomotion === 'run' ? clamp(.45 - .03 * (speed - 3), .29, .45) : walkingStance;
+  const stanceRatio = clamp(baseStance + (pathology === 'parkinsonian' ? .035 : pathology === 'antalgic' ? .035 : 0), .27, .76);
+  const rightStanceRatio = clamp(stanceRatio - (pathology === 'hemiplegic' ? .085 : pathology === 'antalgic' ? .13 : 0), .25, .76);
+  const totalStrides = Math.ceil(distance_m / strideLength);
+  if (totalStrides * samplesPerStride > MAX_SAMPLES) {
+    throw new RangeError('Choose a shorter distance. This lab allows up to ten minutes of simulated data per recording.');
+  }
+  return {
+    stepLength, strideLength, cadence, speed, cycleTime, stanceRatio, rightStanceRatio,
+    swingRatio: 1 - stanceRatio, totalDistance: totalStrides * strideLength,
+    totalStrides, duration: totalStrides * cycleTime, locomotion,
+  };
+}
+
+function walkingPhase(phase: number, stance: number): number {
+  return phase < stance ? .6 * phase / stance : .6 + .4 * (phase - stance) / (1 - stance);
+}
+
+function segmentAngle(phase: number, stance: number, segment: Segment): number {
+  const x = walkingPhase(phase, stance);
+  if (segment === 'thigh') return curve(HIP, x);
+  if (segment === 'shank') return curve(HIP, x) - curve(KNEE, x);
+  return curve(FOOT_ORIENTATION, x);
+}
 
 export function generateGaitData(input: GaitInput): GaitData {
-  const {
-    height_cm,
-    weight_kg,
-    gender,
-    age,
-    distance_m,
-    gravity = 9.81,
-    noise = 0.2,
-    pathology = 'normal',
-    seed = 42,
-  } = input;
-
-  const rng = mulberry32(seed);
-  const randn = (): number => seededGaussian(rng);
-
-  const mods = getPathologyModifiers(pathology);
-
-  // ── Derived spatiotemporal values ──
-  const heightM = height_cm / 100;
-  const isMale = gender === 'male';
-  let stepLength = isMale
-    ? 0.413 * heightM
-    : 0.413 * heightM * 0.94;
-
-  if (age > 60) {
-    stepLength *= 1 - (age - 60) * 0.003;
-  }
-
-  stepLength *= mods.stepLengthScale;
-  const strideLength = 2 * stepLength;
-
-  const baseCadence = isMale ? 117 : 121;
-  const effectiveNoise = Math.min(noise + mods.noiseAdd, 1.0);
-
-  // Compute speed and cadence (they depend on each other)
-  let speed: number;
-  let cadence: number;
-
-  if (input.speed_ms !== undefined) {
-    speed = input.speed_ms;
-    cadence = baseCadence * (speed / 1.4) * Math.sqrt(9.81 / gravity);
-  } else {
-    // Default comfortable walking speed
-    cadence = baseCadence * Math.sqrt(9.81 / gravity);
-    speed = (cadence * stepLength) / 60;
-  }
-
-  cadence *= mods.frequencyScale;
-
-  const cycleTime = 60 / (cadence / 2);
-  const f = (1 / cycleTime) * mods.frequencyScale;
-  const sampleRate = 100;
-  const totalStrides = Math.max(1, Math.ceil(distance_m / strideLength));
-  const nSamples = Math.ceil(totalStrides * sampleRate * cycleTime);
-  const duration = nSamples / sampleRate;
-
-  const stanceRatio = mods.leftStanceRatio;
-
-  const params: SpatiotemporalParams = {
-    stepLength: Math.round(stepLength * 100) / 100,
-    strideLength: Math.round(strideLength * 100) / 100,
-    cadence: Math.round(cadence * 10) / 10,
-    speed: Math.round(speed * 100) / 100,
-    cycleTime: Math.round(cycleTime * 1000) / 1000,
-    stanceRatio: Math.round(stanceRatio * 100) / 100,
-    swingRatio: Math.round((1 - stanceRatio) * 100) / 100,
-    totalStrides,
-    duration: Math.round(duration * 10) / 10,
+  const params = getGaitParameters(input);
+  const sampleRate = SAMPLE_RATE;
+  const samplesPerStride = Math.round(params.cycleTime * sampleRate);
+  const nSamples = samplesPerStride * params.totalStrides;
+  const rng = mulberry32(input.seed ?? 42);
+  const noise = clamp(Number.isFinite(input.noise) ? input.noise! : .2, 0, 1);
+  const gravity = input.gravity ?? STANDARD_GRAVITY;
+  const bodyWeight = input.weight_kg * gravity;
+  const segment = input.segment ?? 'foot';
+  const pathology = input.pathology ?? 'normal';
+  const amplitude = pathology === 'parkinsonian' ? .65 : 1;
+  const rightAmplitude = pathology === 'hemiplegic' ? .56 : pathology === 'antalgic' ? .84 : amplitude;
+  const speedScale = clamp(1 + .16 * (params.speed - 1.2), .82, 1.45);
+  const running = params.locomotion === 'run';
+  const signals: GaitSignals = {
+    accX: [], accY: [], accZ: [], gyroX: [], gyroY: [], gyroZ: [], fsrHeel: [], fsrToe: [],
+    hipAngle: [], kneeAngle: [], ankleAngle: [], hipAngleRight: [], kneeAngleRight: [], ankleAngleRight: [],
+    grfVertical: [], grfAP: [], grfML: [], rightGrfVertical: [],
+    leftContact: [], rightContact: [], phase: [], timeArray: [],
   };
 
-  // ── Signal arrays ──
-  const accX: number[] = new Array(nSamples);
-  const accY: number[] = new Array(nSamples);
-  const accZ: number[] = new Array(nSamples);
-  const gyroX: number[] = new Array(nSamples);
-  const gyroY: number[] = new Array(nSamples);
-  const gyroZ: number[] = new Array(nSamples);
-  const fsrHeel: number[] = new Array(nSamples);
-  const fsrToe: number[] = new Array(nSamples);
-  const hipAngle: number[] = new Array(nSamples);
-  const kneeAngle: number[] = new Array(nSamples);
-  const ankleAngle: number[] = new Array(nSamples);
-  const grfVertical: number[] = new Array(nSamples);
-  const grfAP: number[] = new Array(nSamples);
-  const grfML: number[] = new Array(nSamples);
-  const timeArray: number[] = new Array(nSamples);
-
-  const PI = Math.PI;
-  const TWO_PI = 2 * PI;
-  const amp = mods.amplitudeScale;
+  const randn = () => seededGaussian(rng);
+  const vertical = (contactPhase: number) => running
+    ? Math.sin(Math.PI * contactPhase) * 2
+    : curve(WALK_VERTICAL, contactPhase);
 
   for (let i = 0; i < nSamples; i++) {
-    const t = i / sampleRate;
-    const phase = (t * f) % 1;
-    const sinPhase = Math.sin(TWO_PI * f * t);
-    const cosPhase = Math.cos(TWO_PI * f * t);
-    const sin4Phase = Math.sin(4 * PI * f * t);
+    const phase = (i % samplesPerStride) / samplesPerStride;
+    const rightPhase = (phase + .5) % 1;
+    const contact = phase < params.stanceRatio;
+    const rightContact = rightPhase < params.rightStanceRatio;
+    const u = phase / params.stanceRatio;
+    const rightU = rightPhase / params.rightStanceRatio;
+    const x = walkingPhase(phase, params.stanceRatio);
+    const r = walkingPhase(rightPhase, params.rightStanceRatio);
+    const angle = segmentAngle(phase, params.stanceRatio, segment);
+    const previousPhase = ((i + samplesPerStride - 1) % samplesPerStride) / samplesPerStride;
+    const previousAngle = segmentAngle(previousPhase, params.stanceRatio, segment);
+    const angleRad = angle * Math.PI / 180;
+    const impactGain = segment === 'foot' ? 8 : segment === 'shank' ? 3 : 1;
+    const impactWidth = segment === 'foot' ? .018 : segment === 'shank' ? .036 : .065;
+    const impact = contact ? impactGain * Math.exp(-((u / impactWidth) ** 2)) : 0;
+    const oscillation = Math.sin(2 * Math.PI * phase);
+    const affectedWeight = pathology === 'antalgic' ? .72 : pathology === 'hemiplegic' ? .82 : 1;
+    const verticalForce = contact ? bodyWeight * speedScale * vertical(u) : 0;
+    const ap = contact ? bodyWeight * speedScale * curve(WALK_AP, u) : 0;
 
-    timeArray[i] = Math.round(t * 1000) / 1000;
-
-    // Heel spike
-    const heelSpike = phase < 0.05 ? 8 * Math.exp(-phase * 200) * amp : 0;
-
-    // Swing mask
-    const swingMask = phase > stanceRatio ? 1 : 0.15;
-
-    // ── Accelerometer ──
-    accZ[i] =
-      9.81 * (gravity / 9.81) +
-      2.5 * sinPhase * amp +
-      heelSpike +
-      effectiveNoise * randn() * 0.5;
-
-    accX[i] =
-      1.2 * Math.sin(TWO_PI * f * t + 0.5) * amp +
-      effectiveNoise * randn() * 0.15;
-
-    accY[i] =
-      0.3 * sin4Phase * amp +
-      effectiveNoise * randn() * 0.08;
-
-    // ── Gyroscope ──
-    gyroY[i] =
-      120 * (gravity / 9.81) * cosPhase * swingMask * amp * mods.leftGyroYScale +
-      effectiveNoise * randn() * 5;
-
-    gyroX[i] =
-      15 * Math.sin(TWO_PI * f * t + 0.8) * amp +
-      effectiveNoise * randn() * 2;
-
-    gyroZ[i] =
-      8 * sin4Phase * amp +
-      effectiveNoise * randn() * 1.5;
-
-    // ── FSR ──
-    fsrHeel[i] = Math.max(
-      0,
-      Math.exp(-Math.pow(phase - 0.02, 2) / 0.001) +
-        effectiveNoise * randn() * 0.05
-    );
-
-    fsrToe[i] = Math.max(
-      0,
-      Math.exp(-Math.pow(phase - 0.52, 2) / 0.002) +
-        effectiveNoise * randn() * 0.05
-    );
-
-    // ── Joint angles ──
-    hipAngle[i] = 20 * sinPhase * amp + 5;
-    kneeAngle[i] = 30 + 25 * Math.sin(TWO_PI * f * t + PI / 4) * amp;
-    ankleAngle[i] = 10 * Math.sin(TWO_PI * f * t + PI / 3) * amp;
-
-    // ── Ground reaction forces ──
-    const heelImpact = phase < 0.05 ? weight_kg * gravity * 0.5 * Math.exp(-phase * 100) : 0;
-    grfVertical[i] =
-      weight_kg * gravity * (1 + 0.3 * sinPhase) * mods.rightGrfScale +
-      heelImpact;
-
-    grfAP[i] =
-      weight_kg * gravity * 0.1 * Math.sin(TWO_PI * f * t + PI / 2) * amp;
-
-    grfML[i] =
-      weight_kg * gravity * 0.05 * sin4Phase * amp;
+    signals.phase.push(phase);
+    signals.timeArray.push(i / sampleRate);
+    signals.leftContact.push(contact);
+    signals.rightContact.push(rightContact);
+    signals.hipAngle.push(curve(HIP, x) * amplitude);
+    signals.kneeAngle.push(curve(KNEE, x) * amplitude);
+    signals.ankleAngle.push(curve(ANKLE, x) * amplitude);
+    signals.hipAngleRight.push(curve(HIP, r) * rightAmplitude);
+    signals.kneeAngleRight.push(curve(KNEE, r) * rightAmplitude);
+    signals.ankleAngleRight.push(curve(ANKLE, r) * rightAmplitude);
+    signals.accX.push(gravity * Math.sin(angleRad) + .8 * oscillation * amplitude + noise * randn() * .25);
+    signals.accY.push(.30 * Math.sin(4 * Math.PI * phase) * amplitude + noise * randn() * .12);
+    signals.accZ.push(gravity * Math.cos(angleRad) + impact + .9 * oscillation * amplitude + noise * randn() * .4);
+    signals.gyroY.push((angle - previousAngle) * sampleRate * amplitude + noise * randn() * 5);
+    signals.gyroX.push(15 * oscillation * amplitude + noise * randn() * 1.5);
+    signals.gyroZ.push(8 * Math.sin(4 * Math.PI * phase) * amplitude + noise * randn() * 1.5);
+    signals.fsrHeel.push(contact ? clamp(curve([[0, .18], [.2, 1], [.62, .32], [.82, 0], [1, 0]], u) + noise * randn() * .035, 0, 1.1) : 0);
+    signals.fsrToe.push(contact ? clamp(curve([[0, 0], [.3, .06], [.54, .32], [.87, 1], [1, .12]], u) + noise * randn() * .035, 0, 1.1) : 0);
+    signals.grfVertical.push(verticalForce);
+    signals.grfAP.push(ap);
+    signals.grfML.push(contact ? bodyWeight * .03 * Math.sin(Math.PI * u) * Math.cos(Math.PI * u) : 0);
+    signals.rightGrfVertical.push(rightContact ? bodyWeight * speedScale * affectedWeight * vertical(rightU) : 0);
   }
 
-  return {
-    input,
-    params,
-    signals: {
-      accX, accY, accZ,
-      gyroX, gyroY, gyroZ,
-      fsrHeel, fsrToe,
-      hipAngle, kneeAngle, ankleAngle,
-      grfVertical, grfAP, grfML,
-      timeArray,
-    },
-    sampleRate,
-    nSamples,
-  };
+  return { input, params, signals, sampleRate, nSamples };
 }

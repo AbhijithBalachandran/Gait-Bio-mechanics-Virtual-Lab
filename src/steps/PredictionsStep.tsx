@@ -1,8 +1,7 @@
 // src/steps/PredictionsStep.tsx
-import React, { useCallback } from 'react';
+import React from 'react';
 import { motion } from 'framer-motion';
-import QuizEngine, { type QuizQuestion, type QuizResult } from '../components/QuizEngine';
-import { useGameState } from '../context/GameState';
+import QuizEngine, { type QuizQuestion } from '../components/QuizEngine';
 
 /* ═══════════════════════════════════════════════════════
    Types
@@ -27,8 +26,6 @@ interface PredictionsStepProps {
    ═══════════════════════════════════════════════════════ */
 
 function PredictionsStep({ questions, onComplete }: PredictionsStepProps): React.JSX.Element {
-  const { savePrediction } = useGameState();
-
   // Convert PredictionQuestions to QuizQuestions
   const quizQuestions: QuizQuestion[] = questions.map((q) => ({
     type: 'mc' as const,
@@ -39,17 +36,6 @@ function PredictionsStep({ questions, onComplete }: PredictionsStepProps): React
     explanation: q.explanation,
     hint: q.hint,
   }));
-
-  const handleComplete = useCallback(
-    (results: QuizResult[], totalScore: number): void => {
-      // Save each prediction to GameState
-      for (const result of results) {
-        savePrediction('predictions', result.questionId, String(result.score));
-      }
-      onComplete?.(totalScore);
-    },
-    [savePrediction, onComplete]
-  );
 
   return (
     <motion.div
@@ -66,7 +52,7 @@ function PredictionsStep({ questions, onComplete }: PredictionsStepProps): React
 
       <QuizEngine
         questions={quizQuestions}
-        onComplete={handleComplete}
+        onComplete={(_, score) => onComplete?.(score)}
         mode="prediction"
       />
     </motion.div>

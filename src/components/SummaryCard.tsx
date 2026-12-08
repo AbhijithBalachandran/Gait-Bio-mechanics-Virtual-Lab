@@ -1,7 +1,7 @@
 // src/components/SummaryCard.tsx
 import React, { useRef, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useGameState } from '../context/GameState';
 import { getBadgeById } from '../data/badges';
 
@@ -13,7 +13,7 @@ interface SummaryCardProps {
   experimentTitle: string;
   keyFormula: string;
   keyConcept: string;
-  score: number;
+  score?: number;
   badgeId?: string;
   nextExpPath?: string;
   moduleId: string;
@@ -27,19 +27,23 @@ function SummaryCard({
   experimentTitle,
   keyFormula,
   keyConcept,
-  score,
+  score: scoreOverride,
   badgeId,
   nextExpPath,
   moduleId,
 }: SummaryCardProps): React.JSX.Element {
   const navigate = useNavigate();
-  const { earnedBadges } = useGameState();
+  const { earnedBadges, experimentScores, completedExperiments } = useGameState();
+  const { expId } = useParams();
+  const scores = Object.values(experimentScores[expId ?? ''] ?? {});
+  const score = scoreOverride ?? (scores.length ? Math.round(scores.reduce((sum, value) => sum + value, 0) / scores.length) : null);
+  const scoreLabel = score === null ? 'Pending' : `${score}%`;
   const cardRef = useRef<HTMLDivElement>(null);
 
   const badge = badgeId ? getBadgeById(badgeId) : null;
   const isBadgeEarned = badgeId ? earnedBadges.includes(badgeId) : false;
 
-  const scoreColor = score >= 80 ? 'var(--teal)' : score >= 50 ? 'var(--amber)' : 'var(--red)';
+  const scoreColor = (score ?? 0) >= 80 ? 'var(--teal)' : (score ?? 0) >= 50 ? 'var(--amber)' : 'var(--red)';
 
   // Download as PNG using canvas
   const handleDownload = useCallback((): void => {
@@ -72,9 +76,9 @@ function SummaryCard({
     ctx.fillText(experimentTitle, 32, 48);
 
     // Score
-    ctx.fillStyle = score >= 80 ? '#52e5a0' : score >= 50 ? '#ffa940' : '#ff5252';
+    ctx.fillStyle = (score ?? 0) >= 80 ? '#52e5a0' : (score ?? 0) >= 50 ? '#ffa940' : '#ff5252';
     ctx.font = '700 48px "JetBrains Mono", monospace';
-    ctx.fillText(`${score}%`, 32, 110);
+    ctx.fillText(scoreLabel, 32, 110);
 
     // Formula
     ctx.fillStyle = '#4f8cff';
@@ -116,7 +120,7 @@ function SummaryCard({
     link.download = `${experimentTitle.replace(/\s+/g, '_')}_summary.png`;
     link.href = canvas.toDataURL('image/png');
     link.click();
-  }, [experimentTitle, keyFormula, keyConcept, score, badge, isBadgeEarned]);
+  }, [experimentTitle, keyFormula, keyConcept, score, scoreLabel, badge, isBadgeEarned]);
 
   return (
     <motion.div
@@ -161,7 +165,7 @@ function SummaryCard({
           marginBottom: '20px',
         }}
       >
-        {score}%
+        {scoreLabel}
       </div>
 
       {/* Key Formula */}
@@ -218,13 +222,13 @@ function SummaryCard({
         <button className="btn-secondary" onClick={handleDownload} style={{ flex: 1 }}>
           📥 Download PNG
         </button>
-        <button
+        {completedExperiments.includes(expId ?? '') && <button
           className="btn-primary"
           onClick={() => navigate(nextExpPath ?? `/module/${moduleId}`)}
           style={{ flex: 1 }}
         >
           {nextExpPath ? 'Next Experiment →' : 'Back to Module →'}
-        </button>
+        </button>}
       </div>
     </motion.div>
   );

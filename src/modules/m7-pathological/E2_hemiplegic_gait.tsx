@@ -11,25 +11,25 @@ function TheoryStep(): React.JSX.Element {
     <div className="prose">
       <h2>Hemiplegic Gait — Stroke Survivor Analysis</h2>
       <p>
-        Stroke often causes unilateral (one-sided) weakness known as <strong>hemiplegia</strong> or hemiparesis.
+        Stroke can cause unilateral motor impairment. Hemiplegia refers to paralysis on one side, and hemiparesis refers to weakness.
       </p>
-      <p><strong>Hallmark Signs:</strong></p>
+      <p>Possible gait features include:</p>
       <ul>
         <li><strong>Circumduction:</strong> Swinging the affected leg out in a semi-circle to clear the ground due to drop-foot or stiff knee.</li>
-        <li><strong>Asymmetry:</strong> Radically different stance and swing times between the affected and unaffected leg.</li>
-        <li><strong>Reduced Push-off:</strong> The affected side generates much less propulsive force.</li>
+        <li><strong>Asymmetry:</strong> Different stance or swing times between limbs.</li>
+        <li><strong>Reduced Push-off:</strong> The affected limb may contribute less to forward propulsion.</li>
       </ul>
       <div style={{ padding: '16px', background: 'var(--bg2)', borderRadius: '8px', marginBottom: '16px' }}>
         <strong>Symmetry Index (SI):</strong>
         <p>Quantifies asymmetry using a standard formula:</p>
         <p><code>SI = |(Left - Right)| / (0.5 × (Left + Right)) × 100%</code></p>
-        <p><em>Interpretation:</em> Normal &lt; 10%. Clinically significant abnormality &gt; 10%.</p>
+        <p><em>Interpretation:</em> Report the quantity, formula, and side-specific values. A clinical cutoff depends on the measure and population.</p>
       </div>
       <p>
-        <strong>Statistic:</strong> 80% of stroke survivors regain walking ability, but 50% suffer from permanent gait abnormalities.
+        <strong>Statistic:</strong> The values in this exercise are a fictional teaching case.
       </p>
       <p>
-        <strong>Clinical Note:</strong> Tracking the Symmetry Index over time is a primary method for measuring rehabilitation progress.
+        <strong>Clinical Note:</strong> Track the underlying left and right measurements as well as any asymmetry index.
       </p>
     </div>
   );
@@ -45,8 +45,8 @@ function HemiplegicLab({ onComplete }: { onComplete: (score: number) => void }):
   const [score, setScore] = useState(0);
 
   // Patient Data
-  const tStanceLeft = 0.85; // healthy
-  const tStanceRight = 0.50; // affected (shorter stance time)
+  const tStanceLeft = 0.85; // example left side
+  const tStanceRight = 0.50; // example right side
   
   const trueSI = Math.abs(tStanceLeft - tStanceRight) / (0.5 * (tStanceLeft + tStanceRight)) * 100;
   // trueSI = |0.35| / (0.5 * 1.35) * 100 = 0.35 / 0.675 * 100 = 51.85%
@@ -66,9 +66,9 @@ function HemiplegicLab({ onComplete }: { onComplete: (score: number) => void }):
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
       <h2>Symmetry Index Calculation</h2>
-      <p>A stroke patient underwent sensor-based gait analysis. The system output the average ground stance time for each leg.</p>
+      <p>In this simulated post-stroke example, the recorded stance times are shown below. The system output the average ground stance time for each leg.</p>
       
-      <div style={{ padding: '20px', background: 'var(--bg2)', borderRadius: '12px', border: '1px solid var(--border)', display: 'flex', justifyContent: 'space-around' }}>
+      <div className="lab-phone-row" style={{ padding: '20px', background: 'var(--bg2)', borderRadius: '12px', border: '1px solid var(--border)', display: 'flex', justifyContent: 'space-around' }}>
         <div style={{ textAlign: 'center' }}>
           <h3 style={{ color: 'var(--teal)' }}>LEFT LEG</h3>
           <p>Mean Stance Time: <strong>{tStanceLeft.toFixed(2)}s</strong></p>
@@ -80,13 +80,13 @@ function HemiplegicLab({ onComplete }: { onComplete: (score: number) => void }):
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
+      <div className="lab-phone-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
         <div style={{ background: 'var(--card)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
-          <h4 style={{ marginBottom: '12px' }}>1. Which side is affected?</h4>
+          <h4 style={{ marginBottom: '12px' }}>1. Which side has the shorter measured stance?</h4>
           <p style={{ fontSize: '0.8rem', color: 'var(--text2)', marginBottom: '16px' }}>
-            Hint: The affected weak leg cannot support body weight for long.
+            Hint: Compare the two recorded durations.
           </p>
-          <div style={{ display: 'flex', gap: '12px' }}>
+          <div className="lab-phone-row" style={{ display: 'flex', gap: '12px' }}>
             <button 
               className={affectedSide === 'left' ? 'btn-primary' : 'btn-secondary'}
               onClick={() => !submitted && setAffectedSide('left')}
@@ -109,7 +109,7 @@ function HemiplegicLab({ onComplete }: { onComplete: (score: number) => void }):
           <p style={{ fontSize: '0.8rem', color: 'var(--text2)', marginBottom: '16px' }}>
             SI = |(Left - Right)| / (0.5 × (Left + Right)) × 100
           </p>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div className="lab-phone-row" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <input 
               type="number" 
               value={userSI} 
@@ -126,16 +126,16 @@ function HemiplegicLab({ onComplete }: { onComplete: (score: number) => void }):
       {submitted && (
         <div style={{ padding: '16px', background: score === 100 ? '#52e5a020' : '#ff525220', borderRadius: '8px' }}>
           <strong>Score: {score}%</strong><br/>
-          {affectedSide === 'right' ? '✅ Right side is affected (shorter stance time).' : '❌ Right side is affected (it bears weight for less time).'}<br/>
+          {affectedSide === 'right' ? '✅ The right side has shorter measured stance.' : '❌ The right side has shorter measured stance.'}<br/>
           {Math.abs(parseFloat(userSI) - trueSI) < 5 ? 
-            `✅ SI roughly ${trueSI.toFixed(1)}%. It is >>10%, indicating severe hemiplegia.` : 
+            `✅ SI roughly ${trueSI.toFixed(1)}%. This quantifies the difference in this case.` :
             `❌ The correct SI is ${trueSI.toFixed(1)}%. Formula: |0.85 - 0.50| / (0.5 * 1.35) * 100.`}
         </div>
       )}
 
       {!submitted && (
         <button className="btn-primary" onClick={handleSubmit} disabled={!affectedSide || !userSI}>
-          Submit Diagnosis
+          Check calculation
         </button>
       )}
     </div>
@@ -146,7 +146,6 @@ function HemiplegicLab({ onComplete }: { onComplete: (score: number) => void }):
    Main Component
    ═══════════════════════════════════════════════════════ */
 export default function E2HemiplegicGait(): React.JSX.Element {
-  const [labScore, setLabScore] = useState(0);
 
   const steps: StepConfig[] = [
     {
@@ -159,7 +158,8 @@ export default function E2HemiplegicGait(): React.JSX.Element {
       id: 'lab',
       name: 'Symmetry Analysis',
       xpReward: 150,
-      component: <HemiplegicLab onComplete={setLabScore} />,
+      minScore: 60,
+      render: (reportScore) => <HemiplegicLab onComplete={reportScore} />,
     },
     {
       id: 'summary',
@@ -169,8 +169,7 @@ export default function E2HemiplegicGait(): React.JSX.Element {
         <SummaryCard
           experimentTitle="Hemiplegic Gait Analysis"
           keyFormula="SI = |L-R| / (0.5×(L+R)) × 100%"
-          keyConcept="Hemiplegic stroke survivors exhibit high asymmetry (SI > 10%) due to unilateral weakness, manifesting as drastically reduced stance time on the affected side."
-          score={labScore || 100}
+          keyConcept="The index summarizes the difference between measured stance times. Report the original values to retain the side and magnitude of the difference."
           moduleId="m7"
         />
       ),

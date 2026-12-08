@@ -123,9 +123,12 @@ export function calibrateFSR(
   for (let i = 0; i < rawVoltage.length; i++) {
     const vout = rawVoltage[i];
 
-    // Avoid division by zero
-    if (vout <= 0 || vout >= vin) {
+    if (vout <= 0 || !Number.isFinite(vout)) {
       result[i] = 0;
+      continue;
+    }
+    if (vout >= vin) {
+      result[i] = 1;
       continue;
     }
 
@@ -159,13 +162,14 @@ export function detectGaitEvents(
   const events: GaitEvent[] = [];
   const n = Math.min(heel.length, toe.length);
   let strideNumber = 0;
-  let lastHeelStrike = -100;
+  let lastHeelStrike = -Infinity;
   const minGap = Math.round(sampleRate * 0.3); // minimum 300ms between same events
 
   // State machine
   let heelWasBelow = true;
   let toeWasAbove = false;
   let heelWasAboveForOff = false;
+  let bothWereAbove = false;
 
   for (let i = 0; i < n; i++) {
     const t = i / sampleRate;
@@ -187,17 +191,14 @@ export function detectGaitEvents(
     }
 
     // Foot-flat: both heel and toe above threshold
-    if (heelAbove && toeAbove) {
-      // Only add if last event wasn't already foot-flat
-      const lastEvent = events[events.length - 1];
-      if (!lastEvent || lastEvent.type !== 'foot-flat' || i - lastEvent.sampleIndex >= minGap) {
-        events.push({
-          type: 'foot-flat',
-          sampleIndex: i,
-          time: Math.round(t * 1000) / 1000,
-          strideNumber,
-        });
-      }
+    const bothAbove = heelAbove && toeAbove;
+    if (bothAbove && !bothWereAbove) {
+      events.push({
+        type: 'foot-flat',
+        sampleIndex: i,
+        time: Math.round(t * 1000) / 1000,
+        strideNumber,
+      });
     }
 
     // Heel-off: heel falls below while toe still above
@@ -224,6 +225,7 @@ export function detectGaitEvents(
     // Update state
     if (!heelAbove) heelWasBelow = true;
     toeWasAbove = toeAbove;
+    bothWereAbove = bothAbove;
   }
 
   return events;

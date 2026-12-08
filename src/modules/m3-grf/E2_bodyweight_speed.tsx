@@ -1,5 +1,7 @@
 // src/modules/m3-grf/E2_bodyweight_speed.tsx
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import { extremeIndex } from '../../engine/gaitPhysics';
+import { useLabInput, useLabSimulation } from '../../hooks/useLabSimulation';
 import ExperimentShell, { type StepConfig } from '../../components/ExperimentShell';
 import ContextStep from '../../steps/ContextStep';
 import MaterialsStep from '../../steps/MaterialsStep';
@@ -10,8 +12,7 @@ import SummaryStep from '../../steps/SummaryStep';
 import QuizEngine, { type QuizQuestion } from '../../components/QuizEngine';
 import GaitCanvas from '../../components/GaitCanvas';
 import SignalPlot, { type SignalChannel } from '../../components/SignalPlot';
-import { generateGaitData, type GaitData } from '../../engine/syntheticGait';
-import { motion } from 'framer-motion';
+import { type GaitData } from '../../engine/syntheticGait';
 
 /* ═══════════════════════════════════════════════════════
    Experiment 2 — How Weight and Speed Affect GRF
@@ -29,23 +30,25 @@ interface PredictionRow {
 /* ── Results: Weight & Speed GRF experiment ── */
 
 function BWSpeedResults({ onComplete }: { onComplete?: (score: number) => void }): React.JSX.Element {
-  const [weight, setWeight] = useState<number>(70);
+  const simulate = useLabSimulation();
+  const setup = useLabInput();
+  const [weight, setWeight] = useState(setup?.weight_kg ?? 70);
   const [speed, setSpeed] = useState<number>(1.2);
   const [currentSample, setCurrentSample] = useState<number>(0);
   const [predictions, setPredictions] = useState<PredictionRow[]>([
-    { id: 'peakN', label: 'Peak Force (N)', predicted: '', actual: null, unit: 'N' },
+    { id: 'peakN', label: 'Highest sampled force (N)', predicted: '', actual: null, unit: 'N' },
     { id: 'peakBW', label: 'Peak Force (% BW)', predicted: '', actual: null, unit: '% BW' },
     { id: 'loadRate', label: 'Loading Rate (N/s)', predicted: '', actual: null, unit: 'N/s' },
   ]);
   const [revealed, setRevealed] = useState<boolean>(false);
-  const [history, setHistory] = useState<{ weight: number; speed: number; peakN: number; peakBW: number; loadRate: number }[]>([]);
+  const [history, setHistory] = useState<{ weight: number; speed: number; peakN: number; peakBW: number; loadRate: number; correct: number }[]>([]);
 
   const gaitData: GaitData = useMemo(() => {
-    return generateGaitData({
+    return simulate({
       height_cm: 170, weight_kg: weight, gender: 'male', age: 25,
       distance_m: 10, speed_ms: speed, noise: 0.1, seed: 700,
-    });
-  }, [weight, speed]);
+    }, { weight_kg: weight, speed_ms: speed });
+  }, [simulate, weight, speed]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -65,16 +68,22 @@ function BWSpeedResults({ onComplete }: { onComplete?: (score: number) => void }
 
   const peakN = parseFloat(peakGRF.toFixed(0));
   const peakBW = parseFloat(((peakGRF / (weight * 9.81)) * 100).toFixed(1));
-  const loadRate = parseFloat((peakGRF / (gaitData.params.cycleTime * 0.15)).toFixed(0));
+  const force = gaitData.signals.grfVertical;
+  const firstPeak = extremeIndex(force, 0, Math.max(2, Math.round(gaitData.params.cycleTime * gaitData.params.stanceRatio * gaitData.sampleRate * .4)), 'max');
+  const low = force.findIndex((value, i) => i <= firstPeak && value >= .2 * force[firstPeak]);
+  const high = force.findIndex((value, i) => i <= firstPeak && value >= .8 * force[firstPeak]);
+  const loadRate = Math.round((force[high] - force[low]) * gaitData.sampleRate / Math.max(1, high - low));
+  const validPredictions = predictions.every((row) => row.predicted.trim() && Number.isFinite(Number(row.predicted)));
+  const distinctSetting = !history.some((row) => row.weight === weight && row.speed === speed);
 
   const handleReveal = useCallback((): void => {
-    setPredictions((prev) => prev.map((p) => ({
-      ...p,
-      actual: p.id === 'peakN' ? peakN : p.id === 'peakBW' ? peakBW : loadRate,
-    })));
+    if (!validPredictions || !distinctSetting) return;
+    const measured = [peakN, peakBW, loadRate];
+    const correct = predictions.filter((row, i) => Math.abs(Number(row.predicted) - measured[i]) <= measured[i] * (i === 2 ? .25 : .15)).length;
+    setPredictions((prev) => prev.map((row, i) => ({ ...row, actual: measured[i] })));
     setRevealed(true);
-    setHistory((prev) => [...prev, { weight, speed, peakN, peakBW, loadRate }]);
-  }, [peakN, peakBW, loadRate, weight, speed]);
+    setHistory((prev) => [...prev, { weight, speed, peakN, peakBW, loadRate, correct }]);
+  }, [peakN, peakBW, loadRate, weight, speed, predictions, validPredictions, distinctSetting]);
 
   const handleNext = useCallback((): void => {
     setRevealed(false);
@@ -82,14 +91,8 @@ function BWSpeedResults({ onComplete }: { onComplete?: (score: number) => void }
   }, []);
 
   const handleComplete = useCallback((): void => {
-    // Score based on how many predictions were within 10%
-    let correctCount = 0;
-    for (const h of history) {
-      // Basic scoring — each valid entry counts
-      correctCount++;
-    }
-    const score = Math.min(100, Math.round((correctCount / 3) * 100));
-    onComplete?.(score);
+    if (history.length < 3) return;
+    onComplete?.(100 * history.reduce((total, recording) => total + recording.correct, 0) / (3 * history.length));
   }, [history, onComplete]);
 
   const channels: SignalChannel[] = useMemo(() => [
@@ -99,7 +102,7 @@ function BWSpeedResults({ onComplete }: { onComplete?: (score: number) => void }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       {/* Controls */}
-      <div style={{
+      <div className="lab-phone-grid" style={{
         padding: '14px 18px', borderRadius: '12px', background: 'var(--card)', border: '1px solid var(--border)',
         display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px',
       }}>
@@ -119,8 +122,16 @@ function BWSpeedResults({ onComplete }: { onComplete?: (score: number) => void }
         </label>
       </div>
 
+      <div className="lab-stack">
+        <p>Force samples from this trial:</p>
+        <ul>
+          <li>Highest measured vertical sample: {peakN} N</li>
+          <li>First-rise sample nearest the 20% level: {(low / gaitData.sampleRate).toFixed(2)} s, {force[low].toFixed(1)} N</li>
+          <li>First-rise sample nearest the 80% level: {(high / gaitData.sampleRate).toFixed(2)} s, {force[high].toFixed(1)} N</li>
+        </ul>
+      </div>
       {/* Dynamic metrics */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}>
+      <div className="lab-phone-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}>
         {[
           { label: 'Peak Force', value: revealed ? `${peakN} N` : '???', color: '#4f8cff' },
           { label: 'Peak (% BW)', value: revealed ? `${peakBW}%` : '???', color: '#ff7a45' },
@@ -142,7 +153,7 @@ function BWSpeedResults({ onComplete }: { onComplete?: (score: number) => void }
         <div style={{ fontSize: '0.6875rem', color: 'var(--accent)', fontWeight: 700, textTransform: 'uppercase', marginBottom: '10px' }}>
           📝 Predict before revealing
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 100px 100px', gap: '6px', fontSize: '0.75rem', alignItems: 'center' }}>
+        <div className="lab-phone-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 100px 100px', gap: '6px', fontSize: '0.75rem', alignItems: 'center' }}>
           <div style={{ color: 'var(--text3)', fontWeight: 600 }}>Metric</div>
           <div style={{ color: 'var(--text3)', fontWeight: 600 }}>Your Prediction</div>
           <div style={{ color: 'var(--text3)', fontWeight: 600 }}>Actual</div>
@@ -165,9 +176,9 @@ function BWSpeedResults({ onComplete }: { onComplete?: (score: number) => void }
             </React.Fragment>
           ))}
         </div>
-        <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
+        <div className="lab-phone-row" style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
           {!revealed && (
-            <button className="btn-primary" onClick={handleReveal} style={{ padding: '6px 16px', fontSize: '0.75rem' }}>
+            <button className="btn-primary" onClick={handleReveal} disabled={!validPredictions || !distinctSetting} style={{ padding: '6px 16px', fontSize: '0.75rem' }}>
               Reveal →
             </button>
           )}
@@ -195,7 +206,7 @@ function BWSpeedResults({ onComplete }: { onComplete?: (score: number) => void }
           padding: '12px', borderRadius: '10px', background: 'var(--card)', border: '1px solid var(--border)',
         }}>
           <div style={{ fontSize: '0.6875rem', color: 'var(--text3)', fontWeight: 600, marginBottom: '6px' }}>HISTORY ({history.length}/3 min)</div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '4px', fontSize: '0.625rem' }}>
+          <div className="lab-phone-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '4px', fontSize: '0.625rem' }}>
             <div style={{ color: 'var(--text3)' }}>Weight</div><div style={{ color: 'var(--text3)' }}>Speed</div>
             <div style={{ color: 'var(--text3)' }}>Peak(N)</div><div style={{ color: 'var(--text3)' }}>%BW</div>
             <div style={{ color: 'var(--text3)' }}>LoadRate</div>
@@ -212,12 +223,11 @@ function BWSpeedResults({ onComplete }: { onComplete?: (score: number) => void }
         </div>
       )}
 
-      {/* Clinical insight */}
       <div style={{
         padding: '12px 16px', borderRadius: '10px', fontSize: '0.8125rem', lineHeight: 1.6,
         background: '#ff7a4510', borderLeft: '3px solid #ff7a45', color: 'var(--text2)',
       }}>
-        🏥 <strong>Clinical Insight:</strong> A 1 kg weight loss reduces knee joint compressive force by approximately 4 kg per step (Messier et al.). Over 10,000 daily steps, that is 40,000 kg less total load — a powerful argument for weight management in osteoarthritis.
+        The trace is the external force at the ground. Estimating the compressive force inside the knee also requires a model of joint mechanics and muscle forces.
       </div>
     </div>
   );
@@ -226,12 +236,13 @@ function BWSpeedResults({ onComplete }: { onComplete?: (score: number) => void }
 /* ── Practice ── */
 
 function BWSpeedPractice(): React.JSX.Element {
+  const simulate = useLabSimulation();
   const [weight, setWeight] = useState<number>(80);
   const [speed, setSpeed] = useState<number>(1.5);
-  const gaitData = useMemo(() => generateGaitData({
+  const gaitData = useMemo(() => simulate({
     height_cm: 175, weight_kg: weight, gender: 'male', age: 35,
     distance_m: 10, speed_ms: speed, noise: 0.2, seed: 710,
-  }), [weight, speed]);
+  }, { weight_kg: weight, speed_ms: speed }), [simulate, weight, speed]);
   const [currentSample, setCurrentSample] = useState<number>(0);
 
   useEffect(() => {
@@ -247,7 +258,7 @@ function BWSpeedPractice(): React.JSX.Element {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+      <div className="lab-phone-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
         <label style={{ fontSize: '0.75rem', color: 'var(--text2)' }}>
           Weight: {weight} kg
           <input type="range" min={40} max={120} value={weight} onChange={(e) => setWeight(Number(e.target.value))} style={{ width: '100%', accentColor: '#ff7a45' }} />
@@ -275,19 +286,19 @@ function BWSpeedPredictions({ onComplete }: { onComplete?: (score: number) => vo
     },
     {
       type: 'mc', id: 'bw-pred-2',
-      question: 'Faster walking → peak GRF will:',
+      question: 'What happens to the simulated peak GRF as walking speed increases at fixed mass?',
       options: ['Increase', 'Decrease', 'Stay the same', 'Depends on weight'],
       correctIndex: 0,
-      explanation: 'Faster walking increases peak GRF because of higher impact velocities and accelerations.',
-      hint: 'Higher speed means the foot hits the ground harder.',
+      explanation: 'The simulator increases its vertical force scale with speed.',
+      hint: 'Consider how the displayed force curve responds to speed in this model.',
     },
     {
       type: 'mc', id: 'bw-pred-3',
-      question: 'Who has higher peak GRF: a 90kg slow walker (0.8 m/s) or a 70kg fast walker (2.0 m/s)?',
+      question: 'Which example has greater peak force in this model: 90 kg at 0.8 m/s or 70 kg at 2.0 m/s?',
       options: ['90 kg slow walker', '70 kg fast walker', 'About equal', 'Cannot determine'],
       correctIndex: 0,
-      explanation: 'At normal walking speeds, mass dominates GRF magnitude. The 90kg walker produces higher absolute forces despite slower speed.',
-      hint: 'Mass is the primary determinant of absolute GRF at walking speeds.',
+      explanation: 'For these settings, the simulator’s mass and speed factors together give the heavier example a slightly higher peak.',
+      hint: 'Both mass and speed contribute. The model scales the force curve by mass × [1 + 0.16 × (speed − 1.2)] in this range.',
     },
   ];
 
@@ -311,21 +322,21 @@ function E2BodyweightSpeed(): React.JSX.Element {
           title="How Weight and Speed Affect GRF"
           body={`Ground reaction forces scale with two primary factors: body mass and walking speed. Understanding this relationship is fundamental for clinical assessment, rehabilitation planning, and injury prevention.
 
-Body mass has a direct, linear relationship with GRF: a heavier person generates proportionally higher ground reaction forces at the same walking speed. This is why obesity is a major risk factor for osteoarthritis — every kilogram of excess body weight adds approximately 4 kg of compressive force to the knee joint per step. Over 10,000 daily steps, even small weight losses have enormous cumulative effects.
+At a fixed speed, this model scales the vertical force curve in proportion to body mass. A normalized result divides the measured force by body weight in newtons.
 
-Walking speed also increases GRF, primarily through higher impact velocities at heel strike and greater propulsive demands at push-off. The first peak (loading) is more sensitive to speed changes than the second peak (push-off). At running speeds, GRF can reach 250% BW or more.`}
-          statistic={{ value: '4 kg/step', label: 'knee load reduction per 1 kg weight loss (Messier et al.)' }}
-          clinicalNote="Overweight patients with knee osteoarthritis show elevated GRF that accelerates joint degeneration. The 10-meter walk test at self-selected speed combined with force plate data is a standard clinical assessment. Weight loss is the single most effective non-surgical intervention."
+Walking speed also increases GRF, primarily through higher impact velocities at heel strike and greater propulsive demands at push-off. In this example a speed factor scales the force peaks. These model outputs illustrate changes, with measured forces varying across people and conditions.`}
+
+
         />
       ),
     },
     {
       id: 'predictions', name: 'Predictions', xpReward: 20,
-      component: <BWSpeedPredictions />,
+      render: (reportScore) => <BWSpeedPredictions onComplete={reportScore} />,
     },
     {
       id: 'materials', name: 'Materials', xpReward: 30,
-      component: <MaterialsStep requiredPlacements={[]} />,
+      render: (reportScore) => <MaterialsStep onComplete={reportScore} requiredPlacements={[]} />,
     },
     {
       id: 'protocol', name: 'Protocol', xpReward: 20,
@@ -333,26 +344,26 @@ Walking speed also increases GRF, primarily through higher impact velocities at 
         <ProtocolStep steps={[
           { id: 'p1', title: 'Set Body Weight', description: 'Use the weight slider (40–120 kg). Before revealing the GRF, predict the peak force in Newtons and as % body weight.', icon: '⚖️' },
           { id: 'p2', title: 'Set Speed', description: 'Use the speed slider (0.5–2.5 m/s). Watch how the GRF curve shape and amplitude change with walking speed.', icon: '🏃' },
-          { id: 'p3', title: 'Fill the Prediction Table', description: 'Enter your predicted values for Peak Force (N), Peak (% BW), and Loading Rate (N/s) before clicking Reveal.', icon: '📝' },
+          { id: 'p3', title: 'Estimate force and loading rate', description: 'Estimate peak force from the trace and normalize it by weight. Loading rate is the slope between 20% and 80% of the first loading peak. Compare at least three distinct settings.', icon: '📝' },
           { id: 'p4', title: 'Record 3 Conditions', description: 'You must record data at 3 different weight/speed combinations to complete this step. Compare your predictions to actuals.', icon: '📋' },
         ]} />
       ),
     },
     {
       id: 'results', name: 'Results', xpReward: 100, minScore: 60,
-      component: <BWSpeedResults />,
+      render: (reportScore) => <BWSpeedResults onComplete={reportScore} />,
     },
     {
-      id: 'practice', name: 'Practice', xpReward: 50, minScore: 40,
-      component: <PracticeStep simulationComponent={<BWSpeedPractice />} timeLimitSeconds={60} minScore={40} />,
+      id: 'practice', name: 'Practice', xpReward: 50,
+      component: <PracticeStep simulationComponent={<BWSpeedPractice />} />,
     },
     {
       id: 'reflection', name: 'Reflection', xpReward: 20,
       component: (
         <ReflectionStep questions={[
-          { id: 'bw-ref-1', predictionKey: 'bw-pred-1', question: 'GRF increase with 20% more weight', actualValue: '~20', unit: '%', explanation: 'GRF scales proportionally with body mass: 20% more mass → ~20% more peak GRF at the same speed.' },
-          { id: 'bw-ref-2', predictionKey: 'bw-pred-2', question: 'Speed effect on GRF', actualValue: 'Increases', unit: '', explanation: 'Faster walking increases impact forces due to higher heel-strike velocities. First peak is most affected.' },
-          { id: 'bw-ref-3', predictionKey: 'bw-pred-3', question: 'Heavier slow vs lighter fast', actualValue: '90 kg slow walker', unit: '', explanation: 'At walking speeds, mass dominates absolute GRF. The 90kg walker at 0.8 m/s still produces higher forces than the 70kg walker at 2.0 m/s.' },
+          { id: 'bw-ref-1', predictionKey: 'bw-pred-1', question: 'GRF increase with 20% more weight', actualValue: '~20', unit: '%', explanation: 'At constant speed, the model multiplies force by mass, so a 20% mass increase scales peak force by the same amount.' },
+          { id: 'bw-ref-2', predictionKey: 'bw-pred-2', question: 'Speed effect on GRF', actualValue: 'Increases', unit: '', explanation: 'The simulator’s speed multiplier scales the vertical force curve.' },
+          { id: 'bw-ref-3', predictionKey: 'bw-pred-3', question: 'Heavier slow vs lighter fast', actualValue: '90 kg slow walker', unit: '', explanation: 'For these settings, mass × speed factor is about 84.2 kg versus 79.0 kg. The model applies the same gravity and reference force curve to both.' },
         ]} />
       ),
     },
@@ -361,8 +372,8 @@ Walking speed also increases GRF, primarily through higher impact velocities at 
       component: (
         <SummaryStep
           experimentTitle="How Weight and Speed Affect GRF"
-          keyFormula="GRF ∝ mass × acceleration | 1 kg weight loss = 4 kg less knee load per step"
-          keyConcept="GRF scales linearly with body mass and increases with walking speed. Weight management is the most effective biomechanical intervention for joint protection."
+          keyFormula="Normalized peak (%) = 100 × peak vertical force / body weight"
+          keyConcept="Changing mass and speed changes the modeled external force. Normalization expresses peak force relative to body weight."
           moduleId="m3" expId="bodyweight-speed"
           nextExpPath="/experiment/m3/pathological-grf"
         />

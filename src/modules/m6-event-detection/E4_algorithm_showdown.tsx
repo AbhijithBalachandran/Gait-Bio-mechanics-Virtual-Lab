@@ -1,189 +1,64 @@
-// src/modules/m6-event-detection/E4_algorithm_showdown.tsx
-import React, { useState } from 'react';
-import { motion } from 'framer-motion';
-import ExperimentShell, { StepConfig } from '../../components/ExperimentShell';
+import { useMemo, useState } from 'react';
+import ExperimentShell, { type StepConfig } from '../../components/ExperimentShell';
 import SummaryCard from '../../components/SummaryCard';
+import { comparisonDetections, detectorRecording, matchEvents } from '../../engine/eventDetection';
 
-/* ═══════════════════════════════════════════════════════
-   Step 1: Theory
-   ═══════════════════════════════════════════════════════ */
-function TheoryStep(): React.JSX.Element {
-  return (
-    <div className="prose">
-      <h2>Algorithm Comparison Showdown</h2>
-      <p>
-        Three distinct gait event detection algorithms compared:
-      </p>
-      <ul>
-        <li><strong>1. Threshold:</strong> Fastest (O(1)). Worst with noise + baseline drift.</li>
-        <li><strong>2. Peak Detection:</strong> Most robust to noise and pathological irregularities. O(N).</li>
-        <li><strong>3. Zero-Crossing:</strong> Best for highly symmetric oscillatory signals (like certain gyro axes).</li>
-      </ul>
-      <p>
-        <strong>The Golden Rule:</strong> No single algorithm wins in all data sets. Choosing the proper algorithm depends entirely on signal quality and hardware compute constraints.
-      </p>
-    </div>
-  );
-}
-
-/* ═══════════════════════════════════════════════════════
-   Step 2: Interactive Ranking
-   ═══════════════════════════════════════════════════════ */
-type Scenario = 'normal' | 'noisy' | 'fast';
-const ALGORITHMS = [
-  { id: 'thresh', name: 'Thresholding', desc: 'Fast, fragile to noise' },
-  { id: 'peak', name: 'Peak Detection', desc: 'Robust, ignores minor ripples' },
-  { id: 'zero', name: 'Zero-Crossing', desc: 'Needs zero-mean oscillatory curve' },
+const SCENARIOS = [
+  { name: 'Comfortable walking', speed: 1.2, noise: .1 },
+  { name: 'Noisy walking', speed: 1.2, noise: .75 },
+  { name: 'Fast walking', speed: 2.5, noise: .35 },
 ];
 
-function ShowdownLab({ onComplete }: { onComplete: (score: number) => void }): React.JSX.Element {
-  const [answers, setAnswers] = useState<Record<Scenario, string>>({
-    normal: '', 
-    noisy: '', 
-    fast: ''
-  });
-
+function ShowdownLab({ onComplete }: { onComplete: (score: number) => void }) {
+  const [answers, setAnswers] = useState<Record<number, string>>({});
   const [submitted, setSubmitted] = useState(false);
-
-  // Correct mappings
-  // normal gyro -> Zero-Crossing (symmetric)
-  // noisy/parkinson -> Peak Detection
-  // fast/realtime -> Thresholding
-  const correct = {
-    normal: 'zero',
-    noisy: 'peak',
-    fast: 'thresh'
-  };
-
-  const handleSelect = (scenario: Scenario, algoId: string) => {
-    if (submitted) return;
-    setAnswers(prev => ({ ...prev, [scenario]: algoId }));
-  };
-
-  const handleSubmit = () => {
-    let correctCount = 0;
-    if (answers.normal === correct.normal) correctCount++;
-    if (answers.noisy === correct.noisy) correctCount++;
-    if (answers.fast === correct.fast) correctCount++;
-    
-    setSubmitted(true);
-    onComplete(Math.round((correctCount / 3) * 100));
-  };
-
-  const allAnswered = answers.normal && answers.noisy && answers.fast;
-
+  const scenarios = useMemo(() => SCENARIOS.map((scene, index) => {
+    const recording = detectorRecording(scene.speed, scene.noise, 151 + index);
+    const scores = comparisonDetections(recording.data).map((algorithm) => ({
+      ...algorithm, ...matchEvents(recording.initialContacts, algorithm.events, 6),
+    }));
+    return { ...scene, scores, best: Math.max(...scores.map((score) => score.f1)) };
+  }), []);
+  const complete = scenarios.every((_, i) => answers[i]);
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-      <h2>Match Algorithm to Scenario</h2>
-      <p>Select the optimal algorithm for each specific context based on their mathematical strengths.</p>
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-        {/* Scenario 1 */}
-        <div style={{ background: 'var(--bg2)', padding: '16px', borderRadius: '8px', border: submitted && answers.normal !== correct.normal ? '1px solid var(--red)' : '1px solid var(--border)' }}>
-          <h4>Scenario 1: Symmetrical Gyroscope Signal</h4>
-          <p style={{ fontSize: '0.85rem', color: 'var(--text2)' }}>Clean, oscillating around zero, predictable wave.</p>
-          <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
-            {ALGORITHMS.map(a => (
-              <button 
-                key={a.id} 
-                className={answers.normal === a.id ? 'btn-primary' : 'btn-ghost'}
-                onClick={() => handleSelect('normal', a.id)}
-                style={{ fontSize: '0.8rem', padding: '8px' }}
-              >
-                {a.name}
-              </button>
-            ))}
-          </div>
+    <div className="lab-stack">
+      <h2>Compare detectors on the same recordings</h2>
+      <p>Choose a detector for each simulated trial. Every detector is scored against the same initial-contact timestamps with a ±60 ms window. Equal best scores are accepted.</p>
+      {scenarios.map((scene, index) => (
+        <div className="lab-stack" key={scene.name}>
+          <label>{scene.name}
+            <select value={answers[index] ?? ''} disabled={submitted} onChange={(event) => setAnswers({ ...answers, [index]: event.target.value })}>
+              <option value="">Choose a detector</option>
+              {scene.scores.map((score) => <option key={score.id} value={score.id}>{score.label}</option>)}
+            </select>
+          </label>
+          {submitted && <ul>{scene.scores.map((score) => (
+            <li key={score.id}>{score.label}: F1 {(100 * score.f1).toFixed(1)}%, {score.fp} extra, {score.fn} missed
+              {score.offsets.length > 0 && ` · mean absolute timing error ${(10 * score.offsets.reduce((sum, offset) => sum + Math.abs(offset), 0) / score.offsets.length).toFixed(1)} ms`}
+            </li>
+          ))}</ul>}
         </div>
-
-        {/* Scenario 2 */}
-        <div style={{ background: 'var(--bg2)', padding: '16px', borderRadius: '8px', border: submitted && answers.noisy !== correct.noisy ? '1px solid var(--red)' : '1px solid var(--border)' }}>
-          <h4>Scenario 2: Noisy Parkinsonian Gait</h4>
-          <p style={{ fontSize: '0.85rem', color: 'var(--text2)' }}>Irregular, contains tremors and false-impact spikes.</p>
-          <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
-            {ALGORITHMS.map(a => (
-              <button 
-                key={a.id} 
-                className={answers.noisy === a.id ? 'btn-primary' : 'btn-ghost'}
-                onClick={() => handleSelect('noisy', a.id)}
-                style={{ fontSize: '0.8rem', padding: '8px' }}
-              >
-                {a.name}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Scenario 3 */}
-        <div style={{ background: 'var(--bg2)', padding: '16px', borderRadius: '8px', border: submitted && answers.fast !== correct.fast ? '1px solid var(--red)' : '1px solid var(--border)' }}>
-          <h4>Scenario 3: Ultra-Low Power Wearable Device</h4>
-          <p style={{ fontSize: '0.85rem', color: 'var(--text2)' }}>Extreme battery constraints, microcontroller limits, need O(1) ops.</p>
-          <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
-            {ALGORITHMS.map(a => (
-              <button 
-                key={a.id} 
-                className={answers.fast === a.id ? 'btn-primary' : 'btn-ghost'}
-                onClick={() => handleSelect('fast', a.id)}
-                style={{ fontSize: '0.8rem', padding: '8px' }}
-              >
-                {a.name}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {submitted && (
-        <div style={{ padding: '16px', background: 'var(--bg2)', borderRadius: '8px' }}>
-          <strong>Feedback:</strong><br/>
-          Symmetrical Gyro = Zero-Crossing.<br/>
-          Tremor/Noise = Peak Detection (min dist/height saves it).<br/>
-          Low Power Edge = Thresholding!
-        </div>
-      )}
-
-      {!submitted && <button className="btn-primary" onClick={handleSubmit} disabled={!allAnswered}>
-        Judge Algorithms
-      </button>}
+      ))}
+      {!submitted && <button type="button" className="btn-primary" disabled={!complete} onClick={() => {
+        setSubmitted(true);
+        const correct = scenarios.filter((scene, index) => scene.scores.some((score) => score.id === answers[index] && score.f1 === scene.best)).length;
+        onComplete(100 * correct / scenarios.length);
+      }}>Run comparison</button>}
     </div>
   );
 }
 
-/* ═══════════════════════════════════════════════════════
-   Main Component
-   ═══════════════════════════════════════════════════════ */
-export default function E4AlgorithmShowdown(): React.JSX.Element {
-  const [labScore, setLabScore] = useState(0);
-
+export default function E4AlgorithmShowdown() {
   const steps: StepConfig[] = [
-    {
-      id: 'theory',
-      name: 'Algorithm Overviews',
-      xpReward: 50,
-      component: <TheoryStep />,
-    },
-    {
-      id: 'interactive',
-      name: 'Scenario Judge',
-      xpReward: 100,
-      component: <ShowdownLab onComplete={setLabScore} />,
-    },
-    {
-      id: 'summary',
-      name: 'Summary',
-      xpReward: 50,
-      component: (
-        <SummaryCard
-          experimentTitle="Algorithm Showdown"
-          keyFormula="Context > Algorithm"
-          keyConcept="Choosing the correct event detection algorithm requires balancing signal volatility, available computational bandwidth, and required latency."
-          score={labScore || 100}
-          badgeId="algorithm-judge"
-          moduleId="m6"
-        />
-      ),
-    },
+    { id: 'theory', name: 'Algorithm Overviews', xpReward: 50, component: <div className="prose">
+      <h2>Compare event detection rules</h2>
+      <p>Threshold crossings, peaks, and zero crossings identify different signal features. Their performance depends on the channel, settings, and task.</p>
+    </div> },
+    { id: 'interactive', name: 'Scenario Judge', xpReward: 100, minScore: 60, render: (score) => <ShowdownLab onComplete={score} /> },
+    { id: 'summary', name: 'Summary', xpReward: 50, component: <SummaryCard
+      experimentTitle="Algorithm Showdown" keyFormula="Evaluate each method against the same independent events"
+      keyConcept="Compare missed events, extra detections, and timing error for the task and recording you are studying."
+      badgeId="algorithm-judge" moduleId="m6" /> },
   ];
-
   return <ExperimentShell moduleId="m6" expId="algorithm-showdown" steps={steps} />;
 }

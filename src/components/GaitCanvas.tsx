@@ -2,7 +2,7 @@
 import React, { useRef, useEffect, useCallback, useState } from 'react';
 import { GaitPhase } from '../types/enums';
 import type { GaitData } from '../engine/syntheticGait';
-import { PHASE_COLORS, PHASE_LABELS } from '../engine/gaitPhysics';
+import { phaseAt, PHASE_COLORS, PHASE_LABELS } from '../engine/gaitPhysics';
 
 /* ═══════════════════════════════════════════════════════
    Types
@@ -12,6 +12,8 @@ interface GaitCanvasProps {
   gaitData?: GaitData | null;
   speed?: number;
   onPhaseChange?: (phase: GaitPhase) => void;
+  currentSample?: number;
+  showPhase?: boolean;
   width?: number;
   height?: number;
 }
@@ -63,8 +65,9 @@ function computeJoints(
 
 function GaitCanvas({
   gaitData,
-  speed = 1.2,
   onPhaseChange,
+  currentSample,
+  showPhase = true,
   width = 600,
   height = 320,
 }: GaitCanvasProps): React.JSX.Element {
@@ -76,7 +79,6 @@ function GaitCanvas({
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1.0);
   const [currentPhase, setCurrentPhase] = useState<GaitPhase>(GaitPhase.HeelStrike);
-  const [controlSpeed, setControlSpeed] = useState<number>(speed);
 
   const draw = useCallback(
     (ctx: CanvasRenderingContext2D, w: number, h: number): void => {
@@ -104,20 +106,9 @@ function GaitCanvas({
       }
 
       const { signals, sampleRate, nSamples, params } = gaitData;
-      const idx = Math.floor(sampleRef.current) % nSamples;
-      const f = 1 / params.cycleTime;
-      const t = idx / sampleRate;
-      const phase = (t * f) % 1;
-
-      // Determine gait phase
-      let gPhase: GaitPhase;
-      if (phase < 0.05) gPhase = GaitPhase.HeelStrike;
-      else if (phase < 0.15) gPhase = GaitPhase.FootFlat;
-      else if (phase < 0.35) gPhase = GaitPhase.MidStance;
-      else if (phase < 0.50) gPhase = GaitPhase.HeelOff;
-      else if (phase < 0.62) gPhase = GaitPhase.ToeOff;
-      else if (phase < 0.82) gPhase = GaitPhase.MidSwing;
-      else gPhase = GaitPhase.TerminalSwing;
+      const idx = (currentSample ?? Math.floor(sampleRef.current)) % nSamples;
+      const phase = signals.phase[idx];
+      const gPhase = phaseAt(phase, params.stanceRatio);
 
       if (gPhase !== lastPhaseRef.current) {
         lastPhaseRef.current = gPhase;
@@ -126,7 +117,7 @@ function GaitCanvas({
       }
 
       // Phase background strip
-      const phaseColor = PHASE_COLORS[gPhase];
+      const phaseColor = showPhase ? PHASE_COLORS[gPhase] : '#4f8cff';
       ctx.fillStyle = phaseColor + '10';
       ctx.fillRect(0, 0, w, h);
 
@@ -134,7 +125,7 @@ function GaitCanvas({
       ctx.fillStyle = phaseColor;
       ctx.font = '600 13px "Space Grotesk"';
       ctx.textAlign = 'left';
-      ctx.fillText(PHASE_LABELS[gPhase], 16, 28);
+      if (showPhase) ctx.fillText(PHASE_LABELS[gPhase], 16, 28);
 
       // Phase progress bar
       ctx.fillStyle = phaseColor + '30';
@@ -155,13 +146,13 @@ function GaitCanvas({
       const headR = 14;
 
       const hipX = w / 2;
-      const hipY = groundY - torsoLen - thighLen * 0.9;
+      const hipY = groundY - thighLen - shankLen + 4;
 
       // Head
       const headY = hipY - torsoLen - headR;
       ctx.beginPath();
       ctx.arc(hipX, headY, headR, 0, Math.PI * 2);
-      ctx.strokeStyle = 'var(--text2)';
+      ctx.strokeStyle = '#8892b0';
       ctx.lineWidth = 2;
       ctx.stroke();
 
@@ -194,7 +185,7 @@ function GaitCanvas({
       drawLeg(ctx, hipX - 8, hipY, leftLeg, phaseColor);
 
       // Right leg (opposite phase)
-      const rightLeg = computeJoints(-hip * 0.8, (60 - knee) * 0.5, -ankle * 0.5, hipX + 8, hipY, thighLen, shankLen, footLen);
+      const rightLeg = computeJoints(signals.hipAngleRight[idx] * .8, signals.kneeAngleRight[idx] * .5, signals.ankleAngleRight[idx] * .5, hipX + 8, hipY, thighLen, shankLen, footLen);
       drawLeg(ctx, hipX + 8, hipY, rightLeg, phaseColor);
 
       // Time / sample info
@@ -203,7 +194,7 @@ function GaitCanvas({
       ctx.textAlign = 'right';
       ctx.fillText(`t=${(idx / sampleRate).toFixed(2)}s  sample=${idx}`, w - 16, h - 12);
     },
-    [gaitData, onPhaseChange]
+    [gaitData, onPhaseChange, currentSample, showPhase]
   );
 
   useEffect(() => {
@@ -216,25 +207,29 @@ function GaitCanvas({
     canvas.height = height * window.devicePixelRatio;
     ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
 
-    const animate = (): void => {
-      if (isPlaying && gaitData) {
-        sampleRef.current += playbackSpeed * (controlSpeed / 1.2);
+    let lastFrame: number | null = null;
+    const animate = (timestamp: number): void => {
+      if (lastFrame !== null && currentSample === undefined && isPlaying && gaitData) {
+        sampleRef.current = (sampleRef.current + (timestamp - lastFrame) * gaitData.sampleRate * playbackSpeed / 1000) % gaitData.nSamples;
       }
+      lastFrame = timestamp;
       draw(ctx, width, height);
-      animFrameRef.current = requestAnimationFrame(animate);
+      if (currentSample === undefined) animFrameRef.current = requestAnimationFrame(animate);
     };
 
     animFrameRef.current = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(animFrameRef.current);
-  }, [draw, isPlaying, playbackSpeed, controlSpeed, width, height, gaitData]);
+  }, [draw, isPlaying, playbackSpeed, currentSample, width, height, gaitData]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
       <canvas
         ref={canvasRef}
         style={{
-          width,
-          height,
+          width: '100%',
+          maxWidth: width,
+          height: 'auto',
+          aspectRatio: `${width} / ${height}`,
           borderRadius: '12px',
           border: '1px solid var(--border)',
           background: '#0a0e1a',
@@ -243,33 +238,23 @@ function GaitCanvas({
 
       {/* Controls */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-        <button
+        {currentSample === undefined && <button
           className="btn-secondary"
           onClick={() => setIsPlaying((p) => !p)}
           style={{ padding: '6px 14px', fontSize: '0.75rem' }}
         >
           {isPlaying ? '⏸ Pause' : '▶ Play'}
-        </button>
+        </button>}
 
-        <button
+        {currentSample === undefined && <button
           className={`btn-secondary ${playbackSpeed === 0.25 ? 'btn-primary' : ''}`}
           onClick={() => setPlaybackSpeed((s) => (s === 0.25 ? 1.0 : 0.25))}
           style={{ padding: '6px 14px', fontSize: '0.75rem' }}
         >
           🐢 {playbackSpeed === 0.25 ? '0.25x' : '1x'}
-        </button>
+        </button>}
 
-        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem', color: 'var(--text2)' }}>
-          Speed: {controlSpeed.toFixed(1)} m/s
-          <input
-            type="range" min={0.5} max={2.5} step={0.1}
-            value={controlSpeed}
-            onChange={(e) => setControlSpeed(Number(e.target.value))}
-            style={{ width: '100px', accentColor: 'var(--accent)' }}
-          />
-        </label>
-
-        <span
+        {showPhase && <span
           style={{
             marginLeft: 'auto',
             padding: '4px 10px',
@@ -281,7 +266,7 @@ function GaitCanvas({
           }}
         >
           {PHASE_LABELS[currentPhase]}
-        </span>
+        </span>}
       </div>
     </div>
   );

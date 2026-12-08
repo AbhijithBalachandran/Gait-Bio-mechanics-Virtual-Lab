@@ -1,5 +1,6 @@
 // src/modules/m2-joint-biomechanics/E4_angle_angle_diagrams.tsx
-import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import { useLabSimulation } from '../../hooks/useLabSimulation';
 import ExperimentShell, { type StepConfig } from '../../components/ExperimentShell';
 import ContextStep from '../../steps/ContextStep';
 import MaterialsStep from '../../steps/MaterialsStep';
@@ -9,7 +10,7 @@ import ReflectionStep from '../../steps/ReflectionStep';
 import SummaryStep from '../../steps/SummaryStep';
 import QuizEngine, { type QuizQuestion } from '../../components/QuizEngine';
 import GaitCanvas from '../../components/GaitCanvas';
-import { generateGaitData, type GaitData } from '../../engine/syntheticGait';
+import { type GaitData } from '../../engine/syntheticGait';
 import { motion } from 'framer-motion';
 import { Line } from 'react-chartjs-2';
 import {
@@ -37,13 +38,17 @@ const JOINT_LABELS: Record<JointPair, { x: string; y: string }> = {
   'hip-ankle': { x: 'Hip Angle (°)', y: 'Ankle Angle (°)' },
 };
 
-const SHAPE_OPTIONS = ['Circle', 'Figure-8', 'Straight Line', 'Irregular Blob'] as const;
+const SHAPE_OPTIONS = ['Horizontal joint', 'Vertical joint', 'Similar ranges'] as const;
 
 function getJointData(gaitData: GaitData, pair: JointPair): { x: number[]; y: number[] } {
+  const useRight = ['hemiplegic', 'antalgic'].includes(gaitData.input.pathology ?? '');
+  const hip = useRight ? gaitData.signals.hipAngleRight : gaitData.signals.hipAngle;
+  const knee = useRight ? gaitData.signals.kneeAngleRight : gaitData.signals.kneeAngle;
+  const ankle = useRight ? gaitData.signals.ankleAngleRight : gaitData.signals.ankleAngle;
   const map: Record<JointPair, { x: number[]; y: number[] }> = {
-    'hip-knee': { x: gaitData.signals.hipAngle, y: gaitData.signals.kneeAngle },
-    'knee-ankle': { x: gaitData.signals.kneeAngle, y: gaitData.signals.ankleAngle },
-    'hip-ankle': { x: gaitData.signals.hipAngle, y: gaitData.signals.ankleAngle },
+    'hip-knee': { x: hip, y: knee },
+    'knee-ankle': { x: knee, y: ankle },
+    'hip-ankle': { x: hip, y: ankle },
   };
   return map[pair];
 }
@@ -51,6 +56,7 @@ function getJointData(gaitData: GaitData, pair: JointPair): { x: number[]; y: nu
 /* ── Results: Cyclogram with pathology classifier ── */
 
 function CyclogramResults({ onComplete }: { onComplete?: (score: number) => void }): React.JSX.Element {
+  const simulate = useLabSimulation();
   const [jointPair, setJointPair] = useState<JointPair>('hip-knee');
   const [pathology, setPathology] = useState<Pathology>('normal');
   const [classification, setClassification] = useState<string>('');
@@ -59,12 +65,12 @@ function CyclogramResults({ onComplete }: { onComplete?: (score: number) => void
   const [history, setHistory] = useState<{ pathology: Pathology; guess: string; correct: boolean }[]>([]);
 
   const gaitData: GaitData = useMemo(() => {
-    return generateGaitData({
+    return simulate({
       height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
       distance_m: 10, speed_ms: 1.2, noise: 0.1, seed: 500,
       pathology,
-    });
-  }, [pathology]);
+    }, { pathology });
+  }, [pathology, simulate]);
 
   const jointData = useMemo(() => getJointData(gaitData, jointPair), [gaitData, jointPair]);
   const cycleLen = Math.round(gaitData.params.cycleTime * gaitData.sampleRate);
@@ -141,12 +147,11 @@ function CyclogramResults({ onComplete }: { onComplete?: (score: number) => void
     },
   }), [jointPair]);
 
-  const correctShape = useMemo((): string => {
-    if (pathology === 'normal') return 'Figure-8';
-    if (pathology === 'parkinsonian') return 'Circle';
-    if (pathology === 'hemiplegic') return 'Irregular Blob';
-    return 'Straight Line';
-  }, [pathology]);
+  const range = (angle: number[]) => Math.max(...angle.slice(0, cycleLen)) - Math.min(...angle.slice(0, cycleLen));
+  const horizontalRange = range(jointData.x);
+  const verticalRange = range(jointData.y);
+  const correctShape = Math.abs(horizontalRange - verticalRange) <= 3
+    ? 'Similar ranges' : horizontalRange > verticalRange ? 'Horizontal joint' : 'Vertical joint';
 
   const handleSubmitClassification = useCallback((): void => {
     const correct = classification === correctShape;
@@ -155,18 +160,18 @@ function CyclogramResults({ onComplete }: { onComplete?: (score: number) => void
   }, [classification, correctShape, pathology]);
 
   const handleNextPathology = useCallback((): void => {
-    setSubmitted(false);
-    setClassification('');
     const order: Pathology[] = ['normal', 'parkinsonian', 'hemiplegic', 'antalgic'];
     const currentIdx = order.indexOf(pathology);
     if (currentIdx < order.length - 1) {
+      setSubmitted(false);
+      setClassification('');
       setPathology(order[currentIdx + 1]);
     } else {
-      const correctCount = history.filter((h) => h.correct).length + (classification === correctShape ? 1 : 0);
+      const correctCount = history.filter((h) => h.correct).length;
       const score = Math.round((correctCount / order.length) * 100);
       onComplete?.(score);
     }
-  }, [pathology, history, classification, correctShape, onComplete]);
+  }, [pathology, history, onComplete]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -174,7 +179,7 @@ function CyclogramResults({ onComplete }: { onComplete?: (score: number) => void
       <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
         <label style={{ fontSize: '0.75rem', color: 'var(--text2)', fontWeight: 600 }}>
           Joint Pair:
-          <select value={jointPair} onChange={(e) => setJointPair(e.target.value as JointPair)}
+          <select value={jointPair} disabled={submitted} onChange={(e) => setJointPair(e.target.value as JointPair)}
             style={{ marginLeft: '8px', background: 'var(--card)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: '6px', padding: '4px 8px' }}>
             <option value="hip-knee">Hip – Knee</option>
             <option value="knee-ankle">Knee – Ankle</option>
@@ -206,7 +211,7 @@ function CyclogramResults({ onComplete }: { onComplete?: (score: number) => void
         padding: '14px 18px', borderRadius: '12px', background: 'var(--card)', border: '1px solid var(--border)',
       }}>
         <div style={{ fontSize: '0.6875rem', color: 'var(--accent)', fontWeight: 700, textTransform: 'uppercase', marginBottom: '10px' }}>
-          🔍 Classify the cyclogram shape ({pathology} gait)
+          🔍 Which axis spans a larger angular range?
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           {SHAPE_OPTIONS.map((shape) => (
@@ -226,7 +231,7 @@ function CyclogramResults({ onComplete }: { onComplete?: (score: number) => void
           ))}
         </div>
 
-        <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
+        <div className="lab-phone-row" style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
           {!submitted && classification && (
             <button className="btn-primary" onClick={handleSubmitClassification} style={{ padding: '8px 18px' }}>
               Classify →
@@ -234,7 +239,7 @@ function CyclogramResults({ onComplete }: { onComplete?: (score: number) => void
           )}
           {submitted && (
             <button className="btn-secondary" onClick={handleNextPathology} style={{ padding: '8px 18px' }}>
-              Next Pathology →
+              {pathology === 'antalgic' ? 'Submit all comparisons' : 'Next example →'}
             </button>
           )}
         </div>
@@ -245,7 +250,8 @@ function CyclogramResults({ onComplete }: { onComplete?: (score: number) => void
               marginTop: '8px', fontSize: '0.75rem', fontWeight: 600,
               color: classification === correctShape ? 'var(--teal)' : 'var(--red)',
             }}>
-            {classification === correctShape ? '✓ Correct!' : `✗ The correct shape is: ${correctShape}`}
+            {horizontalRange.toFixed(1)}° horizontally and {verticalRange.toFixed(1)}° vertically. {' '}
+            {classification === correctShape ? '✓ Correct!' : `✗ Compare the range on each axis: ${correctShape}`}
           </motion.div>
         )}
       </div>
@@ -275,24 +281,17 @@ function CyclogramResults({ onComplete }: { onComplete?: (score: number) => void
 /* ── Practice ── */
 
 function CyclogramPractice(): React.JSX.Element {
+  const simulate = useLabSimulation();
   const [pathology, setPathology] = useState<Pathology>('normal');
   const [jointPair, setJointPair] = useState<JointPair>('hip-knee');
-  const [trailIdx, setTrailIdx] = useState<number>(0);
 
-  const gaitData = useMemo(() => generateGaitData({
+  const gaitData = useMemo(() => simulate({
     height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
     distance_m: 10, speed_ms: 1.2, noise: 0.2, seed: 510, pathology,
-  }), [pathology]);
+  }, { pathology }), [pathology, simulate]);
 
   const jointData = useMemo(() => getJointData(gaitData, jointPair), [gaitData, jointPair]);
   const cycleLen = Math.round(gaitData.params.cycleTime * gaitData.sampleRate);
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setTrailIdx((i) => (i + 1) % cycleLen);
-    }, 15);
-    return () => clearInterval(timer);
-  }, [cycleLen]);
 
   const chartData = useMemo(() => {
     const points: { x: number; y: number }[] = [];
@@ -352,30 +351,15 @@ function CyclogramPractice(): React.JSX.Element {
 
 function CyclogramPredictions({ onComplete }: { onComplete?: (score: number) => void }): React.JSX.Element {
   const questions: QuizQuestion[] = [
-    {
-      type: 'mc', id: 'cyc-pred-1',
-      question: 'What shape does the normal hip-knee cyclogram make?',
-      options: ['Circle', 'Figure-8', 'Straight Line', 'Irregular Blob'],
-      correctIndex: 1,
-      explanation: 'The normal hip-knee cyclogram forms a figure-8 because the two joints have a complex, non-linear phase relationship.',
-      hint: 'The hip and knee do not move in perfect phase — their relationship creates a distinctive loop.',
-    },
-    {
-      type: 'mc', id: 'cyc-pred-2',
-      question: 'A bigger cyclogram area means:',
-      options: ['More efficient gait', 'Less efficient gait', 'Same efficiency', 'Faster walking'],
-      correctIndex: 1,
-      explanation: 'Larger cyclogram area indicates greater variability in inter-joint coordination, which correlates with less efficient, more energy-costly gait.',
-      hint: 'A tight, repeatable loop means consistent coordination. A large, variable loop suggests inefficiency.',
-    },
-    {
-      type: 'mc', id: 'cyc-pred-3',
-      question: 'Which joint pair shows the tightest coordination?',
-      options: ['Hip–Knee', 'Knee–Ankle', 'Hip–Ankle', 'All equal'],
-      correctIndex: 1,
-      explanation: 'Knee-ankle coordination is the tightest because these joints are both involved in the swing phase foot clearance mechanism and share direct mechanical coupling through the shank.',
-      hint: 'These two joints are mechanically linked through the same segment (shank/tibia).',
-    },
+    { type: 'mc', id: 'cyc-pred-1', question: 'What do the axes of a joint cyclogram show?',
+      options: ['Time and velocity', 'An angle from each joint', 'Force and time'], correctIndex: 1,
+      explanation: 'The two axes show synchronized joint angle values.', hint: 'Read the axis units.' },
+    { type: 'mc', id: 'cyc-pred-2', question: 'How can you calculate the angular range of one joint?',
+      options: ['Add the angles', 'Subtract the minimum angle from the maximum', 'Multiply horizontal and vertical spans'], correctIndex: 1,
+      explanation: 'Angular range is the difference between the maximum and minimum angles.', hint: 'Read the extremes on one axis.' },
+    { type: 'mc', id: 'cyc-pred-3', question: 'What does the order of points show?',
+      options: ['Body mass', 'How joint positions change together through time', 'Ground surface'], correctIndex: 1,
+      explanation: 'Following the points in order shows the two joints’ coordination during the stride.', hint: 'Each point corresponds to one sample.' },
   ];
 
   return (
@@ -396,24 +380,20 @@ function E4AngleAngleDiagrams(): React.JSX.Element {
       component: (
         <ContextStep
           title="Angle-Angle Diagrams (Cyclograms)"
-          body={`An angle-angle diagram (cyclogram) is created by plotting the angle of one joint against the angle of another joint throughout the gait cycle. Instead of plotting each joint angle against time, we plot them against each other, creating a 2D trajectory that forms a characteristic closed loop.
+          body={`An angle–angle diagram plots synchronized angles from two joints. Its horizontal and vertical spans give the excursion of each joint, and the order of points shows how their angles change together during a stride.
 
-Normal gait produces a hip-knee cyclogram with a distinctive figure-8 shape. This shape arises because the hip and knee have a complex, non-linear phase relationship — they do not simply flex and extend together. The size and shape of the cyclogram loop encode information about coordination quality. Consistent, repeatable loops indicate well-coordinated gait; large, variable loops suggest pathological coordination.
-
-Cyclograms are widely used in clinical gait laboratories to assess inter-joint coordination after stroke, cerebral palsy, or joint replacement. Pathological gait patterns create distinctively abnormal loop shapes that experienced clinicians can identify at a glance.`}
-          statistic={{ value: 'Figure-8', label: 'characteristic shape of normal hip-knee cyclogram' }}
-          clinicalNote="Post-stroke patients with hemiplegia show markedly asymmetric cyclograms: the affected side produces irregular, reduced-area loops while the unaffected side shows near-normal patterns. This asymmetry quantifies the coordination deficit."
+Compare the plotted trajectories using the axis labels and degrees. The illustrative cases use different model parameters. Clinical interpretation requires observed data, an explicit comparison method, and patient context.`}
         />
       ),
     },
     {
       id: 'predictions', name: 'Predictions', xpReward: 20,
-      component: <CyclogramPredictions />,
+      render: (reportScore) => <CyclogramPredictions onComplete={reportScore} />,
     },
     {
       id: 'materials', name: 'Materials', xpReward: 30,
-      component: (
-        <MaterialsStep requiredPlacements={[
+      render: (reportScore) => (
+        <MaterialsStep onComplete={reportScore} requiredPlacements={[
           { sensorId: 'imu-thigh', zone: 'LEFT_THIGH' },
           { sensorId: 'imu-shank', zone: 'LEFT_SHANK' },
         ]} />
@@ -425,26 +405,26 @@ Cyclograms are widely used in clinical gait laboratories to assess inter-joint c
         <ProtocolStep steps={[
           { id: 'p1', title: 'Select Joint Pair', description: 'Choose which two joints to plot against each other: Hip-Knee, Knee-Ankle, or Hip-Ankle. Start with Hip-Knee.', icon: '🔄' },
           { id: 'p2', title: 'Watch the Loop Form', description: 'Observe how the cyclogram traces out a closed loop as the animation plays. One complete gait cycle = one complete loop.', icon: '⭕' },
-          { id: 'p3', title: 'Compare Pathologies', description: 'Switch between Normal, Parkinsonian, Hemiplegic, and Antalgic gait patterns. Notice how each produces a different loop shape.', icon: '🔍' },
-          { id: 'p4', title: 'Classify Each Shape', description: 'For each pathology, select the shape that best describes the cyclogram: Circle, Figure-8, Straight Line, or Irregular Blob.', icon: '📝' },
+          { id: 'p3', title: 'Compare model conditions', description: 'Compare angular ranges in the four illustrated conditions. The unilateral conditions display the model’s affected right side.', icon: '🔍' },
+          { id: 'p4', title: 'Compare Angular Range', description: 'Select the joint with the larger range, or similar if the difference is within 3°.', icon: '📝' },
         ]} />
       ),
     },
     {
       id: 'results', name: 'Results', xpReward: 100, minScore: 60,
-      component: <CyclogramResults />,
+      render: (reportScore) => <CyclogramResults onComplete={reportScore} />,
     },
     {
-      id: 'practice', name: 'Practice', xpReward: 50, minScore: 40,
-      component: <PracticeStep simulationComponent={<CyclogramPractice />} timeLimitSeconds={60} minScore={40} />,
+      id: 'practice', name: 'Practice', xpReward: 50,
+      component: <PracticeStep simulationComponent={<CyclogramPractice />} />,
     },
     {
       id: 'reflection', name: 'Reflection', xpReward: 20,
       component: (
         <ReflectionStep questions={[
-          { id: 'cyc-ref-1', predictionKey: 'cyc-pred-1', question: 'Normal hip-knee shape', actualValue: 'Figure-8', unit: '', explanation: 'The figure-8 arises from the knee\'s double-flexion pattern combined with the hip\'s single sinusoidal oscillation, creating two interconnected loops.' },
-          { id: 'cyc-ref-2', predictionKey: 'cyc-pred-2', question: 'Bigger area meaning', actualValue: 'Less efficient', unit: '', explanation: 'Larger cyclogram area = more variability in coordination = less efficient gait. Compact, repeatable loops indicate well-coordinated, energy-efficient walking.' },
-          { id: 'cyc-ref-3', predictionKey: 'cyc-pred-3', question: 'Tightest coordination pair', actualValue: 'Knee–Ankle', unit: '', explanation: 'Knee-ankle coordination is tightest because both joints share the shank segment and must work together for foot clearance during swing.' },
+          { id: 'cyc-ref-1', predictionKey: 'cyc-pred-1', question: 'Cyclogram axes', actualValue: 'Two joint angles', unit: '', explanation: 'Each point is a synchronous pair of angles.' },
+          { id: 'cyc-ref-2', predictionKey: 'cyc-pred-2', question: 'Angular range', actualValue: 'Maximum minus minimum', unit: '°', explanation: 'Use the extremes on the axis for the joint.' },
+          { id: 'cyc-ref-3', predictionKey: 'cyc-pred-3', question: 'Meaning of point order', actualValue: 'Coordination through a stride', unit: '', explanation: 'Point order tells how joint positions change together.' },
         ]} />
       ),
     },
@@ -453,8 +433,8 @@ Cyclograms are widely used in clinical gait laboratories to assess inter-joint c
       component: (
         <SummaryStep
           experimentTitle="Angle-Angle Diagrams (Cyclograms)"
-          keyFormula="Cyclogram = Joint1 Angle vs Joint2 Angle | Normal: Figure-8 | Area ∝ Coordination Cost"
-          keyConcept="Cyclograms reveal inter-joint coordination. Normal hip-knee plot = figure-8. Larger loops = less efficient gait. Pathological patterns produce characteristic abnormal shapes used in clinical diagnosis."
+          keyFormula="Angular range = maximum angle − minimum angle"
+          keyConcept="Compare synchronized joint trajectories, angular ranges, and the order of samples."
           moduleId="m2" expId="angle-angle-diagrams"
         />
       ),

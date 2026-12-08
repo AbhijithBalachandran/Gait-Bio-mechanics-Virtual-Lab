@@ -1,8 +1,7 @@
 // src/steps/SummaryStep.tsx
-import React, { useCallback } from 'react';
+import React from 'react';
 import { motion } from 'framer-motion';
 import SummaryCard from '../components/SummaryCard';
-import { useGameState } from '../context/GameState';
 
 /* ═══════════════════════════════════════════════════════
    Types
@@ -29,34 +28,8 @@ function SummaryStep({
   keyConcept,
   badgeId,
   moduleId,
-  expId,
   nextExpPath,
-  onComplete,
 }: SummaryStepProps): React.JSX.Element {
-  const { experimentScores, earnBadge, addXP } = useGameState();
-
-  // Calculate total experiment score
-  const scores = experimentScores[expId] ?? {};
-  const scoreValues = Object.values(scores);
-  const avgScore = scoreValues.length > 0
-    ? Math.round(scoreValues.reduce((a, b) => a + b, 0) / scoreValues.length)
-    : 100;
-
-  // Award badge if applicable
-  const handleMountBadge = useCallback((): void => {
-    if (badgeId) {
-      earnBadge(badgeId);
-    }
-    addXP(50);
-    onComplete?.(100);
-  }, [badgeId, earnBadge, addXP, onComplete]);
-
-  // Trigger badge and XP on mount
-  React.useEffect(() => {
-    const timer = setTimeout(handleMountBadge, 800);
-    return () => clearTimeout(timer);
-  }, [handleMountBadge]);
-
   return (
     <motion.div
       initial={{ opacity: 0, y: 16 }}
@@ -64,17 +37,16 @@ function SummaryStep({
       style={{ maxWidth: '600px', margin: '0 auto' }}
     >
       <h2 style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--text)', marginBottom: '6px', textAlign: 'center' }}>
-        🎉 Experiment Complete!
+        Experiment Summary
       </h2>
       <p style={{ fontSize: '0.8125rem', color: 'var(--text3)', marginBottom: '24px', textAlign: 'center' }}>
-        Great work! Here's your experiment summary.
+        Review the results and key takeaways.
       </p>
 
       <SummaryCard
         experimentTitle={experimentTitle}
         keyFormula={keyFormula}
         keyConcept={keyConcept}
-        score={avgScore}
         badgeId={badgeId}
         nextExpPath={nextExpPath}
         moduleId={moduleId}

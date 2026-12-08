@@ -1,5 +1,6 @@
 // src/modules/m2-joint-biomechanics/E1_hip_motion.tsx
 import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import { useLabSimulation } from '../../hooks/useLabSimulation';
 import ExperimentShell, { type StepConfig } from '../../components/ExperimentShell';
 import ContextStep from '../../steps/ContextStep';
 import MaterialsStep from '../../steps/MaterialsStep';
@@ -10,7 +11,7 @@ import SummaryStep from '../../steps/SummaryStep';
 import QuizEngine, { type QuizQuestion } from '../../components/QuizEngine';
 import GaitCanvas from '../../components/GaitCanvas';
 import SignalPlot, { type SignalChannel } from '../../components/SignalPlot';
-import { generateGaitData, type GaitData } from '../../engine/syntheticGait';
+import { type GaitData } from '../../engine/syntheticGait';
 import { motion } from 'framer-motion';
 
 /* ═══════════════════════════════════════════════════════
@@ -30,6 +31,7 @@ interface PeakMark {
 /* ── Results: Click-to-mark peak flex/ext ── */
 
 function HipMotionResults({ onComplete }: { onComplete?: (score: number) => void }): React.JSX.Element {
+  const simulate = useLabSimulation();
   const [gaitData, setGaitData] = useState<GaitData | null>(null);
   const [currentSample, setCurrentSample] = useState<number>(0);
   const [marks, setMarks] = useState<PeakMark[]>([]);
@@ -38,20 +40,12 @@ function HipMotionResults({ onComplete }: { onComplete?: (score: number) => void
   const canvasRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const data = generateGaitData({
+    const data = simulate({
       height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
       distance_m: 10, speed_ms: 1.2, noise: 0.1, seed: 200,
     });
     setGaitData(data);
-  }, []);
-
-  useEffect(() => {
-    if (!gaitData) return;
-    const timer = setInterval(() => {
-      setCurrentSample((s) => (s + 1) % gaitData.nSamples);
-    }, 10);
-    return () => clearInterval(timer);
-  }, [gaitData]);
+  }, [simulate]);
 
   // Find actual peak positions in first cycle
   const actualPeaks = useMemo(() => {
@@ -90,14 +84,18 @@ function HipMotionResults({ onComplete }: { onComplete?: (score: number) => void
     else setMarkMode(null);
   }, [gaitData, markMode, currentSample, actualPeaks, submitted]);
 
+  const cycleSamples = gaitData ? Math.round(gaitData.params.cycleTime * gaitData.sampleRate) : 1;
+  const timingError = marks.length ? marks.reduce((sum, mark) => {
+    const separation = Math.abs(mark.sampleIdx - mark.actualIdx);
+    return sum + 100 * Math.min(separation, cycleSamples - separation) / cycleSamples;
+  }, 0) / marks.length : 100;
+  const score = Math.max(0, Math.round(100 - timingError * 3));
+
   const handleSubmit = useCallback((): void => {
+    if (marks.length !== 2 || submitted) return;
     setSubmitted(true);
-    const avgError = marks.length > 0
-      ? marks.reduce((s, m) => s + m.errorDeg, 0) / marks.length
-      : 40;
-    const score = Math.max(0, Math.round(100 - avgError * 3));
     onComplete?.(score);
-  }, [marks, onComplete]);
+  }, [marks.length, submitted, score, onComplete]);
 
   const channels: SignalChannel[] = useMemo(() => {
     if (!gaitData) return [];
@@ -108,6 +106,9 @@ function HipMotionResults({ onComplete }: { onComplete?: (score: number) => void
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      {gaitData && <label>First stride cursor
+        <input type="range" min={0} max={Math.round(gaitData.params.cycleTime * gaitData.sampleRate) - 1} value={currentSample} onChange={(event) => setCurrentSample(Number(event.target.value))} />
+      </label>}
       {/* Mode indicator */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
         {markMode && (
@@ -128,7 +129,7 @@ function HipMotionResults({ onComplete }: { onComplete?: (score: number) => void
       </div>
 
       {/* Live hip angle value */}
-      <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
+      <div className="lab-phone-row" style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
         <div style={{
           padding: '10px 16px', borderRadius: '8px', background: 'var(--card)', border: '1px solid var(--border)',
         }}>
@@ -143,7 +144,7 @@ function HipMotionResults({ onComplete }: { onComplete?: (score: number) => void
       </div>
 
       {/* Animation */}
-      <GaitCanvas gaitData={gaitData} speed={1.2} width={600} height={220} />
+      <GaitCanvas gaitData={gaitData} currentSample={currentSample} width={600} height={220} />
 
       {/* Signal — clickable */}
       <div ref={canvasRef} onClick={handleMarkOnSignal} style={{ cursor: markMode ? 'crosshair' : 'default' }}>
@@ -158,7 +159,7 @@ function HipMotionResults({ onComplete }: { onComplete?: (score: number) => void
 
       {/* Marks display */}
       {marks.length > 0 && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+        <div className="lab-phone-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
           {marks.map((m, i) => (
             <motion.div
               key={i}
@@ -172,7 +173,7 @@ function HipMotionResults({ onComplete }: { onComplete?: (score: number) => void
               <div style={{ fontSize: '0.6875rem', color: 'var(--accent)', fontWeight: 700, marginBottom: '6px' }}>
                 {m.label}
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem' }}>
+              <div className="lab-phone-row" style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem' }}>
                 <span style={{ color: 'var(--text2)' }}>Your mark: <strong style={{ fontFamily: 'var(--mono)', color: 'var(--accent)' }}>{m.value}°</strong></span>
                 {submitted && (
                   <span style={{ color: 'var(--teal)' }}>Actual: <strong style={{ fontFamily: 'var(--mono)' }}>{m.actualValue}°</strong></span>
@@ -204,7 +205,7 @@ function HipMotionResults({ onComplete }: { onComplete?: (score: number) => void
             fontSize: '2rem', fontWeight: 700, fontFamily: 'var(--mono)',
             color: marks.every((m) => m.errorDeg <= 10) ? 'var(--teal)' : 'var(--amber)',
           }}>
-            {Math.max(0, Math.round(100 - (marks.reduce((s, m) => s + m.errorDeg, 0) / marks.length) * 3))}%
+            {score}%
           </div>
           <div style={{ fontSize: '0.75rem', color: 'var(--text2)' }}>
             Hip peak identification accuracy
@@ -226,17 +227,18 @@ function HipMotionResults({ onComplete }: { onComplete?: (score: number) => void
 /* ── Practice: Faster animation ── */
 
 function HipMotionPractice(): React.JSX.Element {
+  const simulate = useLabSimulation();
   const [speed, setSpeed] = useState<number>(1.6);
   const [gaitData, setGaitData] = useState<GaitData | null>(null);
   const [currentSample, setCurrentSample] = useState<number>(0);
 
   useEffect(() => {
-    const data = generateGaitData({
+    const data = simulate({
       height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
       distance_m: 15, speed_ms: speed, noise: 0.25, seed: 210,
-    });
+    }, { speed_ms: speed });
     setGaitData(data);
-  }, [speed]);
+  }, [simulate, speed]);
 
   useEffect(() => {
     if (!gaitData) return;
@@ -333,18 +335,18 @@ function E1HipMotion(): React.JSX.Element {
 Peak hip flexion of about 30° occurs near toe-off and initial swing phase, as the limb swings forward. The hip then extends through mid-stance and terminal stance, reaching approximately 10° of extension as the body passes over the supporting foot. The hip extensors (gluteus maximus, hamstrings) are the largest muscles in the body and generate approximately 40% of the total mechanical energy during gait.
 
 The hip abductor muscles (gluteus medius) are critical for frontal plane stability — they prevent the pelvis from dropping on the swing side. This is why hip abductor weakness produces a characteristic Trendelenburg gait pattern with lateral trunk lean.`}
-          statistic={{ value: '40%', label: 'of total gait energy generated by hip extensors' }}
-          clinicalNote="Hip flexor weakness causes a compensatory posterior trunk lean at heel strike. Patients lean backward to passively extend the hip using gravity, a pattern called 'gluteus maximus gait.' Hip abductor weakness produces Trendelenburg sign — pelvic drop on the swing side."
+
+
         />
       ),
     },
     {
       id: 'predictions', name: 'Predictions', xpReward: 20,
-      component: <HipPredictions />,
+      render: (reportScore) => <HipPredictions onComplete={reportScore} />,
     },
     {
       id: 'materials', name: 'Materials', xpReward: 30,
-      component: <MaterialsStep requiredPlacements={[{ sensorId: 'imu-thigh', zone: 'LEFT_THIGH' }]} />,
+      render: (reportScore) => <MaterialsStep onComplete={reportScore} requiredPlacements={[{ sensorId: 'imu-thigh', zone: 'LEFT_THIGH' }]} />,
     },
     {
       id: 'protocol', name: 'Protocol', xpReward: 20,
@@ -353,17 +355,17 @@ The hip abductor muscles (gluteus medius) are critical for frontal plane stabili
           { id: 'p1', title: 'Observe Hip Motion', description: 'Watch the stick figure animation. Focus on the thigh segment — see how it swings forward (flexion) and backward (extension) each cycle.', icon: '👁️' },
           { id: 'p2', title: 'Read the Signal', description: 'The blue line shows hip angle in degrees. Positive values = flexion, negative = extension. Identify the highest and lowest points.', icon: '📊' },
           { id: 'p3', title: 'Note the Pattern', description: 'The hip angle follows a sinusoidal pattern. One full oscillation equals one gait cycle. Peak flexion occurs near swing initiation.', icon: '🔄' },
-          { id: 'p4', title: 'Mark the Peaks', description: 'In Results, click on the signal to mark peak flexion (highest point) first, then peak extension (lowest point). Accuracy determines your score.', icon: '🎯' },
+          { id: 'p4', title: 'Mark the Peaks', description: 'In Results, click on the signal to mark peak flexion (highest point) first, then peak extension (lowest point). The score is based on the marker’s cycle position. Angle differences are shown for comparison.', icon: '🎯' },
         ]} />
       ),
     },
     {
       id: 'results', name: 'Results', xpReward: 100, minScore: 60,
-      component: <HipMotionResults />,
+      render: (reportScore) => <HipMotionResults onComplete={reportScore} />,
     },
     {
-      id: 'practice', name: 'Practice', xpReward: 50, minScore: 40,
-      component: <PracticeStep simulationComponent={<HipMotionPractice />} timeLimitSeconds={60} minScore={40} />,
+      id: 'practice', name: 'Practice', xpReward: 50,
+      component: <PracticeStep simulationComponent={<HipMotionPractice />} />,
     },
     {
       id: 'reflection', name: 'Reflection', xpReward: 20,

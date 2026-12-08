@@ -1,5 +1,6 @@
 // src/modules/m3-grf/E3_pathological_grf.tsx
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import { useLabSimulation } from '../../hooks/useLabSimulation';
 import ExperimentShell, { type StepConfig } from '../../components/ExperimentShell';
 import ContextStep from '../../steps/ContextStep';
 import MaterialsStep from '../../steps/MaterialsStep';
@@ -10,7 +11,6 @@ import SummaryStep from '../../steps/SummaryStep';
 import QuizEngine, { type QuizQuestion } from '../../components/QuizEngine';
 import GaitCanvas from '../../components/GaitCanvas';
 import SignalPlot, { type SignalChannel } from '../../components/SignalPlot';
-import { generateGaitData, type GaitData } from '../../engine/syntheticGait';
 import { motion } from 'framer-motion';
 
 /* ═══════════════════════════════════════════════════════
@@ -21,10 +21,10 @@ import { motion } from 'framer-motion';
 type Pathology = 'normal' | 'parkinsonian' | 'hemiplegic' | 'antalgic';
 
 const PATHOLOGY_DESCRIPTIONS: Record<Pathology, string> = {
-  normal: 'Clear double-peak pattern with distinct valley',
-  parkinsonian: 'Reduced amplitude, flattened peaks, shuffling pattern',
-  hemiplegic: 'Asymmetric, reduced push-off peak on affected side',
-  antalgic: 'Rapid offloading, reduced first peak, shortened stance',
+  normal: 'Symmetric example with a stance double peak',
+  parkinsonian: 'Illustrative shorter steps and different contact timing',
+  hemiplegic: 'Example with reduced right-side force and stance time',
+  antalgic: 'Example with a larger reduction in right-side force and stance time',
 };
 
 const PATHOLOGY_COLORS: Record<Pathology, string> = {
@@ -37,6 +37,7 @@ const PATHOLOGY_COLORS: Record<Pathology, string> = {
 /* ── Results: Mystery GRF classifier ── */
 
 function PathologicalResults({ onComplete }: { onComplete?: (score: number) => void }): React.JSX.Element {
+  const simulate = useLabSimulation();
   const [viewMode, setViewMode] = useState<'explore' | 'mystery'>('explore');
   const [selectedPathology, setSelectedPathology] = useState<Pathology>('normal');
   const [currentSample, setCurrentSample] = useState<number>(0);
@@ -50,17 +51,17 @@ function PathologicalResults({ onComplete }: { onComplete?: (score: number) => v
   const currentMystery = mysterySequence[mysteryRound] ?? 'normal';
 
   // Normal reference
-  const normalData = useMemo(() => generateGaitData({
+  const normalData = useMemo(() => simulate({
     height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
     distance_m: 10, speed_ms: 1.2, noise: 0.1, seed: 800, pathology: 'normal',
-  }), []);
+  }, { pathology: 'normal' }), [simulate]);
 
   // Explore/Mystery data
-  const pathData = useMemo(() => generateGaitData({
+  const pathData = useMemo(() => simulate({
     height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
     distance_m: 10, speed_ms: 1.2, noise: 0.1, seed: 810 + mysteryRound,
     pathology: viewMode === 'explore' ? selectedPathology : currentMystery,
-  }), [viewMode, selectedPathology, currentMystery, mysteryRound]);
+  }, { seed: 810 + mysteryRound, pathology: viewMode === 'explore' ? selectedPathology : currentMystery }), [simulate, mysteryRound, viewMode, selectedPathology, currentMystery]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -74,22 +75,31 @@ function PathologicalResults({ onComplete }: { onComplete?: (score: number) => v
   ], [normalData]);
 
   const pathChannels: SignalChannel[] = useMemo(() => {
-    const color = viewMode === 'explore' ? PATHOLOGY_COLORS[selectedPathology] : 'var(--accent)';
+    const color = viewMode === 'explore' ? PATHOLOGY_COLORS[selectedPathology] : '#4f8cff';
     return [
-      { id: 'grfV_path', label: `${viewMode === 'explore' ? selectedPathology : 'Mystery'} GRF`, data: pathData.signals.grfVertical, color, visible: true },
+      { id: 'grfV_path', label: 'Left vertical GRF (N)', data: pathData.signals.grfVertical, color, visible: true },
+      { id: 'grfV_right', label: 'Right vertical GRF (N)', data: pathData.signals.rightGrfVertical, color: '#ffa940', visible: true },
     ];
   }, [pathData, viewMode, selectedPathology]);
+  const forceAxisMax = useMemo(() => {
+    const peak = (force: number[]) => force.reduce((highest, value) => Math.max(highest, value), 0);
+    return 100 * Math.ceil(Math.max(
+      peak(normalData.signals.grfVertical),
+      peak(pathData.signals.grfVertical),
+      peak(pathData.signals.rightGrfVertical),
+    ) / 100);
+  }, [normalData, pathData]);
 
   // Symmetry index
   const symmetryIndex = useMemo(() => {
     const grfV = pathData.signals.grfVertical;
     const cycleLen = Math.round(pathData.params.cycleTime * pathData.sampleRate);
-    if (cycleLen === 0 || grfV.length < cycleLen * 2) return 0;
-    let sumL = 0, sumR = 0;
-    for (let i = 0; i < cycleLen; i++) sumL += grfV[i];
-    for (let i = cycleLen; i < cycleLen * 2 && i < grfV.length; i++) sumR += grfV[i];
-    const mean = (sumL + sumR) / 2;
-    return mean > 0 ? parseFloat((((sumL - sumR) / mean) * 100).toFixed(1)) : 0;
+    if (!cycleLen || grfV.length < cycleLen) return 0;
+    const impulse = (values: number[]) => values.slice(0, cycleLen).reduce((sum, value) => sum + value, 0) / pathData.sampleRate;
+    const left = impulse(grfV);
+    const right = impulse(pathData.signals.rightGrfVertical);
+    const mean = (left + right) / 2;
+    return mean > 0 ? Number((100 * Math.abs(left - right) / mean).toFixed(1)) : 0;
   }, [pathData]);
 
   const handleMysterySubmit = useCallback((): void => {
@@ -104,16 +114,16 @@ function PathologicalResults({ onComplete }: { onComplete?: (score: number) => v
       setMysteryGuess('');
       setMysterySubmitted(false);
     } else {
-      const correctCount = mysteryHistory.filter((h) => h.correct).length + (mysteryGuess.toLowerCase() === currentMystery ? 1 : 0);
+      const correctCount = mysteryHistory.filter((h) => h.correct).length;
       const score = Math.round((correctCount / mysterySequence.length) * 100);
       onComplete?.(score);
     }
-  }, [mysteryRound, mysterySequence, mysteryHistory, mysteryGuess, currentMystery, onComplete]);
+  }, [mysteryRound, mysterySequence, mysteryHistory, onComplete]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       {/* Mode toggle */}
-      <div style={{ display: 'flex', gap: '8px' }}>
+      <div className="lab-phone-row" style={{ display: 'flex', gap: '8px' }}>
         <button onClick={() => setViewMode('explore')} style={{
           padding: '8px 16px', borderRadius: '8px', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer',
           background: viewMode === 'explore' ? 'var(--accent)' : 'var(--card)',
@@ -150,20 +160,20 @@ function PathologicalResults({ onComplete }: { onComplete?: (score: number) => v
       )}
 
       {/* Side-by-side signals */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+      <div className="lab-phone-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
         <div>
           <div style={{ fontSize: '0.5625rem', color: 'var(--text3)', textTransform: 'uppercase', fontWeight: 700, marginBottom: '4px' }}>
             Normal Reference
           </div>
-          <SignalPlot channels={normalChannels} sampleRate={100} windowSeconds={3} currentSample={currentSample} height={180} />
+          <SignalPlot channels={normalChannels} sampleRate={normalData.sampleRate} windowSeconds={3} currentSample={currentSample} height={180} yMin={0} yMax={forceAxisMax} />
         </div>
         <div>
           <div style={{ fontSize: '0.5625rem', textTransform: 'uppercase', fontWeight: 700, marginBottom: '4px',
-            color: viewMode === 'explore' ? PATHOLOGY_COLORS[selectedPathology] : 'var(--accent)',
+            color: viewMode === 'explore' ? PATHOLOGY_COLORS[selectedPathology] : '#4f8cff',
           }}>
             {viewMode === 'explore' ? selectedPathology : `Mystery #${mysteryRound + 1}`}
           </div>
-          <SignalPlot channels={pathChannels} sampleRate={100} windowSeconds={3} currentSample={currentSample} height={180} />
+          <SignalPlot channels={pathChannels} sampleRate={pathData.sampleRate} windowSeconds={3} currentSample={currentSample} height={180} yMin={0} yMax={forceAxisMax} />
         </div>
       </div>
 
@@ -171,21 +181,21 @@ function PathologicalResults({ onComplete }: { onComplete?: (score: number) => v
       <GaitCanvas gaitData={pathData} speed={1.2} width={600} height={160} />
 
       {/* Symmetry index */}
-      <div style={{
+      <div className="lab-phone-row" style={{
         display: 'flex', gap: '16px', padding: '10px 16px', borderRadius: '8px',
         background: 'var(--bg2)', alignItems: 'center',
       }}>
         <div>
-          <div style={{ fontSize: '0.5rem', color: 'var(--text3)', textTransform: 'uppercase' }}>Symmetry Index</div>
+          <div style={{ fontSize: '0.5rem', color: 'var(--text3)', textTransform: 'uppercase' }}>Vertical impulse symmetry index</div>
           <div style={{
             fontSize: '1rem', fontWeight: 700, fontFamily: 'var(--mono)',
-            color: Math.abs(symmetryIndex) > 10 ? 'var(--red)' : 'var(--teal)',
+            color: 'var(--teal)',
           }}>
             {symmetryIndex}%
           </div>
         </div>
         <div style={{ fontSize: '0.625rem', color: 'var(--text3)' }}>
-          SI = (L − R) / mean × 100 | {'>'} 10% = clinically significant asymmetry
+          SI = |left impulse − right impulse| / mean impulse × 100
         </div>
       </div>
 
@@ -225,7 +235,7 @@ function PathologicalResults({ onComplete }: { onComplete?: (score: number) => v
               </button>
             ))}
           </div>
-          <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
+          <div className="lab-phone-row" style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
             {!mysterySubmitted && mysteryGuess && (
               <button className="btn-primary" onClick={handleMysterySubmit} style={{ padding: '6px 16px', fontSize: '0.75rem' }}>
                 Classify →
@@ -248,7 +258,7 @@ function PathologicalResults({ onComplete }: { onComplete?: (score: number) => v
 
       {/* Mystery history */}
       {mysteryHistory.length > 0 && (
-        <div style={{ display: 'flex', gap: '6px' }}>
+        <div className="lab-phone-row" style={{ display: 'flex', gap: '6px' }}>
           {mysteryHistory.map((h, i) => (
             <span key={i} style={{
               padding: '4px 10px', borderRadius: '6px', fontSize: '0.625rem', fontFamily: 'var(--mono)',
@@ -269,15 +279,16 @@ function PathologicalResults({ onComplete }: { onComplete?: (score: number) => v
 /* ── Practice ── */
 
 function PathologicalPractice(): React.JSX.Element {
+  const simulate = useLabSimulation();
   const [pathology, setPathology] = useState<Pathology>('parkinsonian');
-  const gaitData = useMemo(() => generateGaitData({
+  const gaitData = useMemo(() => simulate({
     height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
     distance_m: 10, speed_ms: 1.2, noise: 0.2, seed: 820, pathology,
-  }), [pathology]);
-  const normalData = useMemo(() => generateGaitData({
+  }, { pathology }), [pathology, simulate]);
+  const normalData = useMemo(() => simulate({
     height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
     distance_m: 10, speed_ms: 1.2, noise: 0.1, seed: 830, pathology: 'normal',
-  }), []);
+  }, { pathology: 'normal' }), [simulate]);
   const [currentSample, setCurrentSample] = useState<number>(0);
 
   useEffect(() => {
@@ -294,7 +305,7 @@ function PathologicalPractice(): React.JSX.Element {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      <div style={{ display: 'flex', gap: '6px' }}>
+      <div className="lab-phone-row" style={{ display: 'flex', gap: '6px' }}>
         {(['parkinsonian', 'hemiplegic', 'antalgic'] as const).map((p) => (
           <button key={p} onClick={() => setPathology(p)} style={{
             padding: '6px 12px', borderRadius: '8px', fontSize: '0.6875rem', fontWeight: 600,
@@ -317,26 +328,26 @@ function PathologicalPredictions({ onComplete }: { onComplete?: (score: number) 
   const questions: QuizQuestion[] = [
     {
       type: 'mc', id: 'path-pred-1',
-      question: 'Antalgic gait affects the GRF by:',
-      options: ['Reducing first peak on painful side', 'Reducing second peak only', 'Increasing all peaks', 'No change'],
+      question: 'How does the simulated antalgic example change right-side force?',
+      options: ['Reducing the right-side peaks', 'Reducing second peak only', 'Increasing all peaks', 'No change'],
       correctIndex: 0,
-      explanation: 'Antalgic gait rapidly offloads the painful limb, reducing the first GRF peak and shortening stance time on the affected side.',
-      hint: 'Antalgic = pain-avoiding. The patient minimizes time and force on the painful limb.',
+      explanation: 'This example applies reduced right vertical force during a shorter right stance interval.',
+      hint: 'Consider the example of reduced loading on one limb.',
     },
     {
       type: 'mc', id: 'path-pred-2',
-      question: 'Parkinsonian gait GRF differs from normal by showing:',
-      options: ['Higher peaks', 'Lower, flattened peaks', 'Reversed peak order', 'Mirror image'],
+      question: 'What changes in the simulated Parkinsonian recording at the same mean speed?',
+      options: ['Only the force peaks increase', 'Timing changes with shorter steps', 'The force peaks reverse order', 'Only right-side force decreases'],
       correctIndex: 1,
-      explanation: 'Parkinsonian gait has reduced amplitude and flattened peaks due to shuffling, reduced step length, and loss of push-off power.',
-      hint: 'Think about the shuffling, small-step pattern of Parkinson\'s disease.',
+      explanation: 'The model changes step length and contact timing and uses the same vertical force profile within contact.',
+      hint: 'Consider the timing effect of shorter steps at the same speed.',
     },
     {
       type: 'mc', id: 'path-pred-3',
-      question: 'The Symmetry Index formula is:',
-      options: ['SI = (L−R)/mean × 100', 'SI = (L+R)/2', 'SI = L/R × 100', 'SI = (L−R)/(L+R)'],
+      question: 'What is the unsigned symmetry index used here?',
+      options: ['SI = |L−R|/mean × 100', 'SI = (L+R)/2', 'SI = L/R × 100', 'SI = (L−R)/(L+R)'],
       correctIndex: 0,
-      explanation: 'SI = (L−R)/mean × 100 quantifies asymmetry as a percentage. Values > 10% are clinically significant.',
+      explanation: 'SI = |L−R|/mean × 100 reports the magnitude of relative asymmetry. L and R are vertical impulses over one modeled stride.',
       hint: 'The formula normalizes the difference by the average of both sides.',
     },
   ];
@@ -359,26 +370,23 @@ function E3PathologicalGRF(): React.JSX.Element {
       component: (
         <ContextStep
           title="Pathological GRF Patterns"
-          body={`Disease and injury alter the characteristic double-peak GRF pattern in distinctive ways that enable clinical diagnosis. Understanding these patterns is essential for gait analysis in rehabilitation settings.
+          body={`Health conditions and task differences can change force traces, including peak values and asymmetry. Understanding these patterns is essential for gait analysis in rehabilitation settings.
 
-Parkinsonian gait produces reduced-amplitude, flattened GRF peaks. The shuffling, short-step pattern eliminates the sharp heel-strike impact, and the reduced push-off diminishes the second peak. The overall GRF envelope becomes nearly flat.
+The Parkinsonian example changes step length and contact timing while retaining the same basic vertical force profile within contact.
 
-Antalgic (pain-avoiding) gait shows asymmetric patterns: the painful limb has a reduced first peak (rapid offloading) and shortened stance time. The patient "guards" the painful side by spending less time on it. The contralateral limb shows compensatory increased loading.
+Both asymmetric examples use shorter right stance and lower right vertical force. The antalgic example sets a larger right-side reduction than the hemiplegic example. These are parameters of the teaching model. Health conditions can overlap in measured gait features.`}
 
-Hemiplegic gait (as seen after stroke) shows reduced push-off on the affected side with a diminished second peak. The affected limb often shows a single peak rather than the normal double-peak pattern.`}
-          statistic={{ value: '>10%', label: 'GRF asymmetry index threshold for clinical significance' }}
-          clinicalNote="Force plate analysis can detect gait pathology before it becomes visually apparent. Symmetry index (SI) values greater than 10% are considered clinically significant and warrant further investigation."
         />
       ),
     },
     {
       id: 'predictions', name: 'Predictions', xpReward: 20,
-      component: <PathologicalPredictions />,
+      render: (reportScore) => <PathologicalPredictions onComplete={reportScore} />,
     },
     {
       id: 'materials', name: 'Materials', xpReward: 30,
-      component: (
-        <MaterialsStep requiredPlacements={[
+      render: (reportScore) => (
+        <MaterialsStep onComplete={reportScore} requiredPlacements={[
           { sensorId: 'fsr-heel', zone: 'R_HEEL' },
           { sensorId: 'fsr-toe', zone: 'R_TOE' },
         ]} />
@@ -389,27 +397,27 @@ Hemiplegic gait (as seen after stroke) shows reduced push-off on the affected si
       component: (
         <ProtocolStep steps={[
           { id: 'p1', title: 'Explore Patterns', description: 'Switch between Normal, Parkinsonian, Hemiplegic, and Antalgic gait modes. Compare each pathological pattern against the normal reference (grey).', icon: '📚' },
-          { id: 'p2', title: 'Note Key Differences', description: 'Observe peak height, peak timing, overall shape, and symmetry for each pathology. These are your diagnostic clues.', icon: '🔍' },
-          { id: 'p3', title: 'Check Symmetry Index', description: 'The SI display shows inter-limb asymmetry. Note which pathologies produce SI > 10%.', icon: '⚖️' },
-          { id: 'p4', title: 'Mystery Classifier', description: 'Switch to Mystery mode. You will see 3 unlabeled GRF curves and must identify the pathology from the pattern alone.', icon: '🎯' },
+          { id: 'p2', title: 'Note Key Differences', description: 'Compare peak height, timing, and shape across the illustrated recordings.', icon: '🔍' },
+          { id: 'p3', title: 'Check Symmetry Index', description: 'Compare the vertical impulse symmetry index across the model conditions.', icon: '⚖️' },
+          { id: 'p4', title: 'Mystery Classifier', description: 'Switch to Mystery mode. You will see 3 unlabeled GRF curves and must match each simulated trace to a model condition using the illustrated loading and contact assumptions.', icon: '🎯' },
         ]} />
       ),
     },
     {
       id: 'results', name: 'Results', xpReward: 100, minScore: 60,
-      component: <PathologicalResults />,
+      render: (reportScore) => <PathologicalResults onComplete={reportScore} />,
     },
     {
-      id: 'practice', name: 'Practice', xpReward: 50, minScore: 40,
-      component: <PracticeStep simulationComponent={<PathologicalPractice />} timeLimitSeconds={60} minScore={40} />,
+      id: 'practice', name: 'Practice', xpReward: 50,
+      component: <PracticeStep simulationComponent={<PathologicalPractice />} />,
     },
     {
       id: 'reflection', name: 'Reflection', xpReward: 20,
       component: (
         <ReflectionStep questions={[
-          { id: 'path-ref-1', predictionKey: 'path-pred-1', question: 'Antalgic GRF effect', actualValue: 'Reduced 1st peak', unit: '', explanation: 'Antalgic gait rapidly offloads the painful limb, reducing the first GRF peak (loading response) and shortening stance time. This is the body\'s protective mechanism.' },
-          { id: 'path-ref-2', predictionKey: 'path-pred-2', question: 'Parkinsonian GRF', actualValue: 'Lower, flattened', unit: '', explanation: 'The shuffling pattern eliminates sharp heel-strike impacts. Combined with reduced push-off, the entire GRF envelope becomes flattened and reduced in amplitude.' },
-          { id: 'path-ref-3', predictionKey: 'path-pred-3', question: 'Symmetry Index formula', actualValue: 'SI=(L−R)/mean×100', unit: '', explanation: 'SI normalizes the left-right difference by the mean. Values > 10% indicate clinically significant asymmetry warranting investigation.' },
+          { id: 'path-ref-1', predictionKey: 'path-pred-1', question: 'Antalgic GRF effect', actualValue: 'Reduced right-side peaks', unit: '', explanation: 'Both right-side peaks are reduced under the loading assumption in this example.' },
+          { id: 'path-ref-2', predictionKey: 'path-pred-2', question: 'Parkinsonian GRF', actualValue: 'Changed timing', unit: '', explanation: 'The example changes the timing of the same general force profile.' },
+          { id: 'path-ref-3', predictionKey: 'path-pred-3', question: 'Symmetry Index formula', actualValue: 'SI=|L−R|/mean×100', unit: '', explanation: 'The index expresses the absolute left-right impulse difference relative to their mean.' },
         ]} />
       ),
     },
@@ -418,8 +426,8 @@ Hemiplegic gait (as seen after stroke) shows reduced push-off on the affected si
       component: (
         <SummaryStep
           experimentTitle="Pathological GRF Patterns"
-          keyFormula="SI = (L−R) / mean × 100 | >10% = clinically significant"
-          keyConcept="Each gait pathology produces a distinctive GRF pattern: Parkinson's (flattened), Antalgic (reduced loading on painful side), Hemiplegic (reduced push-off). Pattern recognition is a core clinical skill."
+          keyFormula="Vertical impulse SI = |L − R| / [(L + R)/2] × 100"
+          keyConcept="Force magnitude and contact timing describe these modeled recordings. Real examples can share similar force patterns."
           moduleId="m3" expId="pathological-grf"
         />
       ),

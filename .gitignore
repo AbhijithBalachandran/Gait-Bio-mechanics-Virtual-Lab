@@ -9,6 +9,7 @@ dist/
 
 # Android build
 android/app/build/
+/artifacts/android/*.apk
 
 # Environment
 .env

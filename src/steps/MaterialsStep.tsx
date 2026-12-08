@@ -1,6 +1,7 @@
 // src/steps/MaterialsStep.tsx
 import React, { useCallback, useMemo } from 'react';
 import { motion } from 'framer-motion';
+import { useParams } from 'react-router-dom';
 import HumanModel from '../components/HumanModel';
 import { useGameState } from '../context/GameState';
 import type { GaitData } from '../engine/syntheticGait';
@@ -26,7 +27,8 @@ interface MaterialsStepProps {
    ═══════════════════════════════════════════════════════ */
 
 function MaterialsStep({ requiredPlacements, onComplete }: MaterialsStepProps): React.JSX.Element {
-  const { setSensorPlacement } = useGameState();
+  const { setSensorPlacement, saveSimulationInput, simulationInputs } = useGameState();
+  const { expId } = useParams();
 
   const requiredSensorIds = useMemo(
     () => requiredPlacements.map((p) => p.sensorId),
@@ -35,13 +37,14 @@ function MaterialsStep({ requiredPlacements, onComplete }: MaterialsStepProps): 
 
   const handleDataGenerated = useCallback(
     (data: GaitData): void => {
+      if (expId) saveSimulationInput(expId, data.input);
       // Save each sensor placement to GameState
       for (const placement of requiredPlacements) {
         setSensorPlacement(placement.sensorId, placement.zone);
       }
       onComplete?.(100);
     },
-    [requiredPlacements, setSensorPlacement, onComplete]
+    [expId, requiredPlacements, setSensorPlacement, saveSimulationInput, onComplete]
   );
 
   return (
@@ -60,6 +63,7 @@ function MaterialsStep({ requiredPlacements, onComplete }: MaterialsStepProps): 
       <HumanModel
         requiredSensors={requiredSensorIds}
         onDataGenerated={handleDataGenerated}
+        initialInput={simulationInputs[expId ?? '']}
       />
     </motion.div>
   );

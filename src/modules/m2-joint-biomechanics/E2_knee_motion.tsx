@@ -1,5 +1,6 @@
 // src/modules/m2-joint-biomechanics/E2_knee_motion.tsx
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import { useLabSimulation } from '../../hooks/useLabSimulation';
 import ExperimentShell, { type StepConfig } from '../../components/ExperimentShell';
 import ContextStep from '../../steps/ContextStep';
 import MaterialsStep from '../../steps/MaterialsStep';
@@ -10,7 +11,7 @@ import SummaryStep from '../../steps/SummaryStep';
 import QuizEngine, { type QuizQuestion } from '../../components/QuizEngine';
 import GaitCanvas from '../../components/GaitCanvas';
 import SignalPlot, { type SignalChannel } from '../../components/SignalPlot';
-import { generateGaitData, type GaitData } from '../../engine/syntheticGait';
+import { type GaitData } from '../../engine/syntheticGait';
 import { motion } from 'framer-motion';
 
 /* ═══════════════════════════════════════════════════════
@@ -22,6 +23,7 @@ import { motion } from 'framer-motion';
 /* ── Results: Double-peak marker drag game ── */
 
 function KneeMotionResults({ onComplete }: { onComplete?: (score: number) => void }): React.JSX.Element {
+  const simulate = useLabSimulation();
   const [gaitData, setGaitData] = useState<GaitData | null>(null);
   const [currentSample, setCurrentSample] = useState<number>(0);
   const [marker1, setMarker1] = useState<number>(15);  // % of cycle for peak 1
@@ -29,12 +31,12 @@ function KneeMotionResults({ onComplete }: { onComplete?: (score: number) => voi
   const [submitted, setSubmitted] = useState<boolean>(false);
 
   useEffect(() => {
-    const data = generateGaitData({
+    const data = simulate({
       height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
       distance_m: 10, speed_ms: 1.2, noise: 0.1, seed: 300,
     });
     setGaitData(data);
-  }, []);
+  }, [simulate]);
 
   useEffect(() => {
     if (!gaitData) return;
@@ -110,7 +112,7 @@ function KneeMotionResults({ onComplete }: { onComplete?: (score: number) => voi
           📍 Position Markers at Flexion Peaks
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+        <div className="lab-phone-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
           {/* Marker 1 */}
           <div>
             <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.75rem', color: 'var(--text2)' }}>
@@ -224,17 +226,18 @@ function KneeMotionResults({ onComplete }: { onComplete?: (score: number) => voi
 /* ── Practice ── */
 
 function KneePractice(): React.JSX.Element {
+  const simulate = useLabSimulation();
   const [speed, setSpeed] = useState<number>(1.4);
   const [gaitData, setGaitData] = useState<GaitData | null>(null);
   const [currentSample, setCurrentSample] = useState<number>(0);
 
   useEffect(() => {
-    const data = generateGaitData({
+    const data = simulate({
       height_cm: 170, weight_kg: 70, gender: 'male', age: 25,
       distance_m: 15, speed_ms: speed, noise: 0.25, seed: 310,
-    });
+    }, { speed_ms: speed });
     setGaitData(data);
-  }, [speed]);
+  }, [simulate, speed]);
 
   useEffect(() => {
     if (!gaitData) return;
@@ -324,18 +327,17 @@ function E2KneeMotion(): React.JSX.Element {
 The first flexion peak of approximately 15° occurs during loading response, immediately after heel strike. This controlled flexion absorbs the impact of the heel striking the ground — the knee acts as a shock absorber. The quadriceps eccentrically contract to control this flexion. Without it, the impact forces would transmit directly to the hip and spine.
 
 The second, larger peak of approximately 60° occurs during swing phase. This flexion is essential for foot clearance — without sufficient knee flexion, the foot would drag on the ground (foot drop). The knee absorbs approximately 50% of the total impact energy at heel strike through this mechanism.`}
-          statistic={{ value: '50%', label: 'of impact energy absorbed by the knee at heel strike' }}
-          clinicalNote="Reduced second peak (swing flexion) is a hallmark of foot drop caused by peroneal nerve palsy or quadriceps weakness. Patients compensate with hip circumduction or vaulting over the stance leg."
+
         />
       ),
     },
     {
       id: 'predictions', name: 'Predictions', xpReward: 20,
-      component: <KneePredictions />,
+      render: (reportScore) => <KneePredictions onComplete={reportScore} />,
     },
     {
       id: 'materials', name: 'Materials', xpReward: 30,
-      component: <MaterialsStep requiredPlacements={[{ sensorId: 'imu-shank', zone: 'LEFT_SHANK' }]} />,
+      render: (reportScore) => <MaterialsStep onComplete={reportScore} requiredPlacements={[{ sensorId: 'imu-shank', zone: 'LEFT_SHANK' }]} />,
     },
     {
       id: 'protocol', name: 'Protocol', xpReward: 20,
@@ -350,11 +352,11 @@ The second, larger peak of approximately 60° occurs during swing phase. This fl
     },
     {
       id: 'results', name: 'Results', xpReward: 100, minScore: 60,
-      component: <KneeMotionResults />,
+      render: (reportScore) => <KneeMotionResults onComplete={reportScore} />,
     },
     {
-      id: 'practice', name: 'Practice', xpReward: 50, minScore: 40,
-      component: <PracticeStep simulationComponent={<KneePractice />} timeLimitSeconds={60} minScore={40} />,
+      id: 'practice', name: 'Practice', xpReward: 50,
+      component: <PracticeStep simulationComponent={<KneePractice />} />,
     },
     {
       id: 'reflection', name: 'Reflection', xpReward: 20,
