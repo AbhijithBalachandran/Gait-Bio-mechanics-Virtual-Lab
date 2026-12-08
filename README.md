@@ -6,6 +6,8 @@ The lab uses synthetic teaching examples. Its curves and scenarios illustrate se
 
 ## Run the web lab
 
+[Open KinetraxLearn on GitHub Pages](https://abhijithbalachandran.github.io/Gait-Bio-mechanics-Virtual-Lab/).
+
 With Node.js 20 or newer, run the following commands from this directory.
 
 ```sh
@@ -13,7 +15,7 @@ npm ci
 npm run dev
 ```
 
-Run `npm run lint` and `npm test` to check the source and replay the numerical regression cases. Use `npm run build` to create the web bundle. The GitHub Pages workflow supplies the repository subpath, while the Android wrapper uses the same bundle structure at the app root.
+Run `npm run lint` and `npm test` to check the source and replay the numerical regression cases. Use `npm run build` to create the web bundle. GitHub Actions publishes updates from `main` to the repository subpath. The Android wrapper uses the web bundle at the app root.
 
 ## Build the Android APK
 
