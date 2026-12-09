@@ -53,22 +53,27 @@ Saved from **Dashboard → Your progress** as `kinetraxlearn-progress.json`. Res
 
 Self-contained HTML pages with a settings table and an embedded PNG of the plot. Values are escaped; no scripts are included. The detector report records: challenge code, case, sensor, rule, threshold, hysteresis, smoothing, spacing, points, F1, precision, recall, timing error, timing bias, matching window, and the times of missed and extra events.
 
-## 4. Research demo export (CSV)
+## 4. Research mode study file (CSV)
 
-Fictional rows from **Studio → Research Demo** that show the format a consented study would use. `dataset` is always `SYNTHETIC_DEMO`.
+Saved from **Studio → Research Mode** as `kinetraxlearn-study-<code>.csv` by an enrolled participant. Nothing is recorded unless the participant has entered a study code and consented on the device; withdrawing deletes the record. One row per event.
 
 | Column | Type | Description |
 |---|---|---|
-| `dataset` | string | `SYNTHETIC_DEMO` |
 | `schema_version` | number | 1 |
-| `participant_code` | string | Pseudonymous code (`DEMO-001`) |
-| `condition` | `summary` or `replay` | Feedback arm |
-| `trial_id` | string | Trial identifier |
-| `attempt` | number | Attempt number |
-| `input_method` | `keyboard`, `mouse` or `touch` | How the response was made |
-| `response_ms` | number or empty | Response time; empty when not answered |
-| `correct` | true, false or empty | Correctness; empty when not answered |
-| `status` | `answered`, `interrupted` or `timeout` | Outcome |
+| `participant_code` | string | Study code entered by the participant (3–20 capitals, digits or hyphens); no names |
+| `arm` | `summary` or `replay` | Randomly allocated mission feedback view |
+| `consent_version` | string | Version of the information sheet agreed to |
+| `time` | ISO 8601 | When the event happened (device clock) |
+| `type` | string | `enrol`, `step-attempt`, `question`, `mission`, `activity`, `assessment` or `questionnaire` |
+| `context` | string | Experiment ID, mission code (e.g. `KL1-MIXED-0703`), `lab-<activity>`, `concept-test-pre` / `concept-test-post` or `sus` |
+| `item` | string | Step ID, question ID, `practice` / `transfer`, test item ID or `total` |
+| `score` | number | 0–100 (steps, missions, activities, test total), 0 or 1 (test item) or SUS score |
+| `correct` | true / false | Passed the step's minimum score; question answered correctly on the first attempt; mission points ≥ 75; test item correct |
+| `attempt` | number | Attempt number for steps; tries used for questions |
+| `duration_ms` | number | Time on the step attempt or the whole test |
+| `detail` | JSON string | Extra fields: detector settings, F1, timing error and feedback view for missions; answer and mode for questions; SUS responses |
+
+The synthetic example under **See what a study file looks like** uses an older demonstration format (`dataset` = `SYNTHETIC_DEMO`).
 
 ## 5. Measured insole recordings (JSON)
 

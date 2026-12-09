@@ -19,6 +19,8 @@ import {
 } from '../src/engine/labMissions';
 import { demoStudyRows, exportDemoStudy } from '../src/engine/studyDemo';
 import { labReport } from '../src/engine/labReport';
+import { allocateArm, enrol, exportLogCsv, getEnrollment, getLog, logEvent, withdraw } from '../src/research/researchLog';
+import { CONCEPT_TEST, susScore } from '../src/research/instruments';
 import { measureRecording } from '../src/engine/realGait';
 import { readFileSync } from 'node:fs';
 import { exportProgress, getDefaultState, parseSavedState } from '../src/context/progress';
@@ -578,4 +580,50 @@ test('ankle moment and power show a push-off burst that weak plantarflexors redu
   assert(typical.moment.slice(typical.toeOff + 2).every((value) => value === 0), 'no moment in swing');
   const weak = run('plantarflexor-weakness');
   assert(Math.max(...weak.power) < 0.5 * Math.max(...typical.power));
+});
+
+/* ── Research mode (Phase 4) ── */
+
+test('research mode logs only after consented enrolment, exports CSV and deletes on withdrawal', () => {
+  const store = new Map<string, string>();
+  const previous = (globalThis as { localStorage?: Storage }).localStorage;
+  (globalThis as { localStorage?: unknown }).localStorage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => { store.set(key, value); },
+    removeItem: (key: string) => { store.delete(key); },
+  };
+  try {
+    logEvent({ type: 'question', context: 'gait-cycle', item: 'q1', score: 100 });
+    assert.equal(getLog().length, 0, 'nothing is logged before enrolment');
+    assert.throws(() => enrol('p1', false), RangeError);
+    assert.throws(() => enrol('x', true), RangeError);
+    const enrollment = enrol('kl-007', true, 'replay');
+    assert.equal(enrollment.participant, 'KL-007');
+    assert.equal(getEnrollment()?.arm, 'replay');
+    logEvent({ type: 'mission', context: 'KL1-MIXED-0703', item: 'transfer', score: 81, detail: JSON.stringify({ threshold: 1.5, note: 'a "quoted", value' }) });
+    const csv = exportLogCsv(enrollment);
+    const lines = csv.trim().split('\r\n');
+    assert.equal(lines.length, 3, 'header, enrolment and mission rows');
+    assert(lines[0].startsWith('schema_version,participant_code,arm'));
+    assert(lines[2].includes('"{""threshold"":1.5,""note"":""a \\""quoted\\"", value""}"'));
+    withdraw();
+    assert.equal(getEnrollment(), null);
+    assert.equal(getLog().length, 0);
+  } finally {
+    (globalThis as { localStorage?: unknown }).localStorage = previous;
+  }
+});
+
+test('random arm allocation is balanced and SUS is scored by the standard rule', () => {
+  let state = 1;
+  const random = () => (state = (state * 16807) % 2147483647) / 2147483647;
+  const arms = Array.from({ length: 2000 }, () => allocateArm(random));
+  const replay = arms.filter((arm) => arm === 'replay').length;
+  assert(replay > 900 && replay < 1100);
+  assert.equal(susScore([5, 1, 5, 1, 5, 1, 5, 1, 5, 1]), 100);
+  assert.equal(susScore([3, 3, 3, 3, 3, 3, 3, 3, 3, 3]), 50);
+  assert.equal(susScore([1, 5, 1, 5, 1, 5, 1, 5, 1, 5]), 0);
+  assert.throws(() => susScore([1, 2, 3]), RangeError);
+  assert.equal(new Set(CONCEPT_TEST.map((item) => item.id)).size, CONCEPT_TEST.length);
+  assert(CONCEPT_TEST.every((item) => item.correctIndex >= 0 && item.correctIndex < item.options.length));
 });

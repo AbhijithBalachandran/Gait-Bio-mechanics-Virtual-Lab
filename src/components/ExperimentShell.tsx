@@ -5,6 +5,7 @@ import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useGameState } from '../context/GameState';
 import { MODULES } from '../data/modules';
 import { getExperimentById } from '../data/experiments';
+import { logEvent } from '../research/researchLog';
 
 /* ═══════════════════════════════════════════════════════
    Types
@@ -141,8 +142,10 @@ function ExperimentShell({ moduleId, expId, steps }: ExperimentShellProps): Reac
   const step = steps[currentStep];
   const activeAttempt = useRef('');
   const attemptId = `${step?.id}-${attempt}`;
+  const attemptStarted = useRef(Date.now());
   useEffect(() => {
     activeAttempt.current = attemptId;
+    attemptStarted.current = Date.now();
     return () => { activeAttempt.current = ''; };
   }, [attemptId]);
 
@@ -174,6 +177,11 @@ function ExperimentShell({ moduleId, expId, steps }: ExperimentShellProps): Reac
   function reportScore(score: number): void {
     if (stepDone || activeAttempt.current !== attemptId || !Number.isFinite(score)) return;
     const normalized = Math.max(0, Math.min(100, Math.round(score)));
+    // Research mode only: every attempt is logged, including those below the pass mark.
+    logEvent({
+      type: 'step-attempt', context: expId, item: step.id, score: normalized, correct: normalized >= minScore,
+      attempt: attempt + 1, durationMs: Date.now() - attemptStarted.current,
+    });
     if (normalized < minScore) {
       setFailedScore(normalized);
       return;

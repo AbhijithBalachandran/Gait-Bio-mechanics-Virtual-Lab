@@ -1,0 +1,10 @@
+{
+  "title": "KinetraxLearn: a gamified virtual laboratory for wearable-sensor gait biomechanics",
+  "upload_type": "software",
+  "license": "MIT",
+  "creators": [{ "name": "Balachandran, Abhijith" }],
+  "keywords": ["gait analysis", "biomechanics education", "wearable sensors", "gamification", "virtual laboratory"],
+  "related_identifiers": [
+    { "identifier": "10.13026/C24H3N", "relation": "references", "scheme": "doi" }
+  ]
+}

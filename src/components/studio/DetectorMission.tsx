@@ -5,6 +5,7 @@ import DownloadButton from './DownloadButton';
 import TrialTimeline from './TrialTimeline';
 import { useTrialPlayback } from '../../hooks/useTrialPlayback';
 import { labReport } from '../../engine/labReport';
+import { getEnrollment, logEvent } from '../../research/researchLog';
 import {
   DEFAULT_DETECTOR, MISSION_CASES, MISSION_TOLERANCE_MS, SENSOR_LABELS, createMissionTrial, defaultThreshold, evaluateDetector,
   formatMissionCode, verticalUnit, type DetectorSettings, type MissionCase, type Sensor,
@@ -23,7 +24,9 @@ export default function DetectorMission({ kind, seed, workbench = false, onCompl
 }) {
   const [settings, setSettings] = useState<DetectorSettings>(DEFAULT_DETECTOR);
   const [stage, setStage] = useState<Stage>('practice');
-  const [feedback, setFeedback] = useState<'summary' | 'replay'>('replay');
+  // In research mode the feedback view is the participant's allocated arm and cannot be changed.
+  const [enrollment] = useState(() => getEnrollment());
+  const [feedback, setFeedback] = useState<'summary' | 'replay'>(enrollment?.arm ?? 'replay');
   const [reviewed, setReviewed] = useState(false);
   const plotRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -163,7 +166,7 @@ export default function DetectorMission({ kind, seed, workbench = false, onCompl
             onChange={(event) => update('spacingMs', Number(event.target.value))} />
         </label>
         <label>Feedback view
-          <select value={feedback} onChange={(event) => setFeedback(event.target.value as typeof feedback)}>
+          <select value={feedback} disabled={Boolean(enrollment)} onChange={(event) => setFeedback(event.target.value as typeof feedback)}>
             <option value="replay">Annotated replay</option>
             <option value="summary">Score summary</option>
           </select>
@@ -203,11 +206,15 @@ export default function DetectorMission({ kind, seed, workbench = false, onCompl
       )}
       <div className="lab-actions">
         {stage === 'practice' && <>
-          <button type="button" className="btn-primary" onClick={() => setReviewed(true)}>Check practice</button>
+          <button type="button" className="btn-primary" onClick={() => {
+            setReviewed(true);
+            logEvent({ type: 'mission', context: code, item: 'practice', score, correct: score >= 75, detail: JSON.stringify({ ...settings, f1: result.f1, feedback }) });
+          }}>Check practice</button>
           <button type="button" className="btn-secondary" disabled={!reviewed} onClick={() => changeStage('test')}>Lock settings and open test</button>
         </>}
         {stage === 'test' && <button type="button" className="btn-primary" onClick={() => {
           changeStage('result');
+          logEvent({ type: 'mission', context: code, item: 'transfer', score, correct: score >= 75, detail: JSON.stringify({ ...settings, f1: result.f1, meanAbsoluteMs: result.meanAbsoluteMs, feedback }) });
           onComplete?.(score);
         }}>Submit transfer result</button>}
         {stage === 'result' && <>

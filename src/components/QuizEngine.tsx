@@ -3,6 +3,7 @@ import React, { useState, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useParams } from 'react-router-dom';
 import { useGameState } from '../context/GameState';
+import { logEvent } from '../research/researchLog';
 
 /* ═══════════════════════════════════════════════════════
    Types
@@ -451,6 +452,10 @@ function QuizEngine({ questions: sourceQuestions, onComplete, mode = 'quiz' }: Q
     (score: number, answer: string, attempts: number): void => {
       const q = questions[currentIdx];
       if (mode === 'prediction' && expId) savePrediction(expId, q.id, answer, score > 0);
+      logEvent({
+        type: 'question', context: expId ?? 'quiz', item: q.id, score, correct: score === 100, attempt: attempts,
+        detail: JSON.stringify({ mode, answer }),
+      });
       const result: QuizResult = {
         questionId: q.id,
         score,

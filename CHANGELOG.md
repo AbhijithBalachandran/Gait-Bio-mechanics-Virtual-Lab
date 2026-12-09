@@ -2,6 +2,16 @@
 
 All notable changes to KinetraxLearn are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.1.0] — 2026-12-09
+
+Research infrastructure release.
+
+### Added
+- **Research Mode** (Studio): opt-in enrolment with a study code and consent; random allocation to summary or annotated-replay mission feedback; attempt-level logging of steps (including failed attempts), questions, missions and activities on the device only; study-file export; withdrawal deletes the record.
+- Fifteen-item concept test used as pre-test and post-test, and the System Usability Scale.
+- Study documents in `docs/research/`: protocol for a randomised comparison of feedback views, participant information sheet and consent templates, expert content-validity form, and related-work and positioning notes with verified references.
+- `CITATION.cff` and `.zenodo.json` for archiving releases.
+
 ## [2.0.0] — 2026-12-09
 
 Real-data and validation release.

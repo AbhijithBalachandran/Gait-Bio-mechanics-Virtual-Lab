@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use KinetraxLearn, please cite it as below."
+title: "KinetraxLearn: a gamified virtual laboratory for wearable-sensor gait biomechanics"
+version: 2.0.0
+date-released: 2026-12-09
+license: MIT
+repository-code: "https://github.com/AbhijithBalachandran/Gait-Bio-mechanics-Virtual-Lab"
+url: "https://abhijithbalachandran.github.io/Gait-Bio-mechanics-Virtual-Lab/"
+authors:
+  - family-names: Balachandran
+    given-names: Abhijith
+keywords:
+  - gait analysis
+  - biomechanics education
+  - wearable sensors
+  - inertial measurement unit
+  - gamification
+  - virtual laboratory

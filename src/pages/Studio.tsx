@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useGameState } from '../context/GameState';
+import { logEvent } from '../research/researchLog';
 import { formatMissionCode, MISSION_CASES, parseMissionCode, type MissionCase } from '../engine/labMissions';
 import DetectorMission from '../components/studio/DetectorMission';
 import CompareTrials from '../components/studio/CompareTrials';
-import ResearchDemo from '../components/studio/ResearchDemo';
+import ResearchMode from '../components/studio/ResearchMode';
 import TapContact from '../components/studio/TapContact';
 import SensorMounting from '../components/studio/SensorMounting';
 import FsrBench from '../components/studio/FsrBench';
@@ -28,7 +29,7 @@ const ACTIVITIES = [
   { id: 'real', label: 'Real Recordings' },
   { id: 'import', label: 'Your Data' },
   { id: 'classroom', label: 'Classroom Challenge' },
-  { id: 'research', label: 'Research Demo' },
+  { id: 'research', label: 'Research Mode' },
 ] as const;
 const CASES = Object.keys(MISSION_CASES) as MissionCase[];
 const LAB_BESTS: string[] = ['tap', 'mounting', 'fsr', 'sync', 'sampling', 'agreement', 'real'];
@@ -113,6 +114,10 @@ export default function Studio() {
   const classroomCode = params.get('code');
   const caseSeed = 71;
   const currentBest = missionBest[selectedCase];
+  const complete = (id: string, score: number) => {
+    saveMissionBest(`lab-${id}`, score);
+    logEvent({ type: 'activity', context: `lab-${id}`, score });
+  };
 
   return (
     <div className="container studio-page">
@@ -146,17 +151,17 @@ export default function Studio() {
       {activity === 'workbench' && <DetectorMission kind="mixed" seed={311} workbench />}
       {activity === 'classroom' && <ClassroomChallenge key={classroomCode ?? 'new'} requestedCode={classroomCode}
         openCode={(code) => setParams({ activity: 'classroom', code })} />}
-      {activity === 'tap' && <TapContact key="tap" onComplete={(score) => saveMissionBest('lab-tap', score)} />}
-      {activity === 'mounting' && <SensorMounting onComplete={(score) => saveMissionBest('lab-mounting', score)} />}
-      {activity === 'fsr' && <FsrBench onComplete={(score) => saveMissionBest('lab-fsr', score)} />}
-      {activity === 'sync' && <SyncLab onComplete={(score) => saveMissionBest('lab-sync', score)} />}
-      {activity === 'sampling' && <SamplingLab onComplete={(score) => saveMissionBest('lab-sampling', score)} />}
-      {activity === 'agreement' && <AgreementLab onComplete={(score) => saveMissionBest('lab-agreement', score)} />}
-      {activity === 'real' && <RealRecordings onComplete={(score) => saveMissionBest('lab-real', score)} />}
+      {activity === 'tap' && <TapContact key="tap" onComplete={(score) => complete('tap', score)} />}
+      {activity === 'mounting' && <SensorMounting onComplete={(score) => complete('mounting', score)} />}
+      {activity === 'fsr' && <FsrBench onComplete={(score) => complete('fsr', score)} />}
+      {activity === 'sync' && <SyncLab onComplete={(score) => complete('sync', score)} />}
+      {activity === 'sampling' && <SamplingLab onComplete={(score) => complete('sampling', score)} />}
+      {activity === 'agreement' && <AgreementLab onComplete={(score) => complete('agreement', score)} />}
+      {activity === 'real' && <RealRecordings onComplete={(score) => complete('real', score)} />}
       {activity === 'import' && <CsvImport />}
       {LAB_BESTS.includes(activity) && missionBest[`lab-${activity}`] !== undefined &&
         <p className="studio-best">Best score on this device: <strong>{missionBest[`lab-${activity}`]}</strong></p>}
-      {activity === 'research' && <ResearchDemo />}
+      {activity === 'research' && <ResearchMode />}
     </div>
   );
 }
