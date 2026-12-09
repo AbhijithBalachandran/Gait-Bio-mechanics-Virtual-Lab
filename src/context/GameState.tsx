@@ -8,24 +8,14 @@ import React, {
   type ReactNode,
 } from 'react';
 import type { GaitInput } from '../engine/syntheticGait';
+import { computeLevel, computeLevelTitle, getDefaultState, parseSavedState, type GameState } from './progress';
+
+export { LEVEL_THRESHOLDS, LEVEL_TITLES } from './progress';
+export type { GameState } from './progress';
 
 /* ═══════════════════════════════════════════════════════
    Types
    ═══════════════════════════════════════════════════════ */
-
-export interface GameState {
-  xp: number;
-  level: number;
-  levelTitle: string;
-  completedExperiments: string[];
-  earnedBadges: string[];
-  experimentScores: Record<string, Record<string, number>>;
-  completedSteps: Record<string, string[]>;
-  predictions: Record<string, Record<string, { answer: string; correct: boolean }>>;
-  simulationInputs: Record<string, GaitInput>;
-  missionBest: Record<string, number>;
-  sensorPlacements: Record<string, string>;
-}
 
 export interface GameActions {
   recordStep: (expId: string, stepId: string, score: number | null, xp: number, final: boolean, badgeId?: string) => void;
@@ -34,87 +24,19 @@ export interface GameActions {
   saveMissionBest: (missionId: string, score: number) => void;
   setSensorPlacement: (sensorId: string, location: string) => void;
   resetProgress: () => void;
+  /** Replace progress with an exported file; returns false if the file is not valid progress. */
+  importProgress: (json: string) => boolean;
+  setOpenAllModules: (open: boolean) => void;
 }
 
 export type GameContextValue = GameState & GameActions & { hasLegacyProgress: boolean };
 
-/* ═══════════════════════════════════════════════════════
-   Constants
-   ═══════════════════════════════════════════════════════ */
-
-// Completing every experiment with full scores earns about 5,600 XP, so the top level is reachable.
-const LEVEL_THRESHOLDS: number[] = [
-  0, 300, 700, 1200, 1800, 2500, 3200, 3900, 4600, 5300,
-];
-
-const LEVEL_TITLES: string[] = [
-  'Gait Novice',
-  'Phase Learner',
-  'Stride Analyst',
-  'Signal Reader',
-  'Sensor Technician',
-  'Biomechanist',
-  'Detection Expert',
-  'Clinical Analyst',
-  'Gait Scientist',
-  'Biomechanics Master',
-];
-
 const STORAGE_KEY = 'kinetraxlearn_state_v2';
 const LEGACY_STORAGE_KEY = 'kinetraxlearn_state';
 
-/* ═══════════════════════════════════════════════════════
-   Helpers
-   ═══════════════════════════════════════════════════════ */
-
-function computeLevel(xp: number): number {
-  for (let i = LEVEL_THRESHOLDS.length - 1; i >= 0; i--) {
-    if (xp >= LEVEL_THRESHOLDS[i]) {
-      return i + 1;
-    }
-  }
-  return 1;
-}
-
-function computeLevelTitle(level: number): string {
-  return LEVEL_TITLES[Math.min(level - 1, LEVEL_TITLES.length - 1)];
-}
-
-function getDefaultState(): GameState {
-  return {
-    xp: 0,
-    level: 1,
-    levelTitle: LEVEL_TITLES[0],
-    completedExperiments: [],
-    earnedBadges: [],
-    experimentScores: {},
-    completedSteps: {},
-    predictions: {},
-    simulationInputs: {},
-    missionBest: {},
-    sensorPlacements: {},
-  };
-}
-
 function loadState(): GameState {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return getDefaultState();
-    const parsed = JSON.parse(raw) as Partial<GameState>;
-    const defaults = getDefaultState();
-    return {
-      xp: parsed.xp ?? defaults.xp,
-      level: computeLevel(parsed.xp ?? defaults.xp),
-      levelTitle: computeLevelTitle(computeLevel(parsed.xp ?? defaults.xp)),
-      completedExperiments: parsed.completedExperiments ?? defaults.completedExperiments,
-      earnedBadges: parsed.earnedBadges ?? defaults.earnedBadges,
-      experimentScores: parsed.experimentScores ?? defaults.experimentScores,
-      completedSteps: parsed.completedSteps ?? defaults.completedSteps,
-      predictions: parsed.predictions ?? defaults.predictions,
-      simulationInputs: parsed.simulationInputs ?? defaults.simulationInputs,
-      missionBest: parsed.missionBest ?? defaults.missionBest,
-      sensorPlacements: parsed.sensorPlacements ?? defaults.sensorPlacements,
-    };
+    return parseSavedState(localStorage.getItem(STORAGE_KEY)) ?? getDefaultState();
   } catch {
     return getDefaultState();
   }
@@ -219,6 +141,17 @@ export function GameStateProvider({ children }: GameStateProviderProps): React.J
     setState(getDefaultState());
   }, []);
 
+  const importProgress = useCallback((json: string): boolean => {
+    const imported = parseSavedState(json);
+    if (!imported) return false;
+    setState(imported);
+    return true;
+  }, []);
+
+  const setOpenAllModules = useCallback((open: boolean): void => {
+    setState((previous) => ({ ...previous, openAllModules: open }));
+  }, []);
+
   const contextValue: GameContextValue = {
     ...state,
     hasLegacyProgress,
@@ -228,6 +161,8 @@ export function GameStateProvider({ children }: GameStateProviderProps): React.J
     saveSimulationInput,
     setSensorPlacement,
     resetProgress,
+    importProgress,
+    setOpenAllModules,
   };
 
   return (
@@ -245,4 +180,3 @@ export function useGameState(): GameContextValue {
   return context;
 }
 
-export { LEVEL_THRESHOLDS, LEVEL_TITLES };

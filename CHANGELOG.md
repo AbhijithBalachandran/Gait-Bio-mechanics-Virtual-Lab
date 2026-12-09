@@ -2,6 +2,29 @@
 
 All notable changes to KinetraxLearn are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] — 2026-12-09
+
+Experimental credibility release.
+
+### Added
+- Studio activities:
+  - **Tap the Contact** replaces Timing Practice: tap along with the walker at each left-foot contact across four levels; scores report hits, timing error and early/late bias.
+  - **Sensor Mounting**: see axis mixing from tilted or turned IMUs, estimate a hidden tilt from the foot-flat reading and correct it.
+  - **FSR Bench**: force → resistance → voltage → ADC counts, saturation, loading/unloading hysteresis and the resulting calibration error.
+  - **Two Clocks**: a clock offset between left and right sensors creates false step-time asymmetry; estimate the offset and realign.
+  - **Sampling Rate**: sample a contact at 25–500 Hz against a 1000 Hz reference with adjustable sample timing.
+  - **Agreement & Reliability**: Bland–Altman bias and limits of agreement, ICC(2,1), SEM and minimal detectable change across ten simulated participants and two sessions.
+  - **Your Data**: import a CSV recording on the device, choose columns, detect events and compute stride times; plots are labelled *Measured data*.
+- Ankle experiment now compares a typical ankle, a stiff ankle, weak calf muscles and foot drop instead of scaling the angle trace.
+- Dashboard progress tools: save progress to a file, restore it, reset it, and open every module without completing the previous one (for postgraduate students and instructors).
+- `DATA_DICTIONARY.md` describing every exported and imported file.
+- Render tests for every experiment step and Studio activity; tests for the analysis helpers (including the Shrout and Fleiss ICC example), CSV import and saved-progress recovery (35 tests).
+
+### Changed
+- Saved progress is validated field by field when loaded or imported; malformed fields fall back to defaults.
+- Right-side traces are drawn dashed so left and right can be told apart without colour.
+- The Android file saver also accepts JSON (progress files).
+
 ## [1.3.0] — 2026-12-09
 
 Scientific correction release. Model details and sources are in [MODEL.md](MODEL.md).

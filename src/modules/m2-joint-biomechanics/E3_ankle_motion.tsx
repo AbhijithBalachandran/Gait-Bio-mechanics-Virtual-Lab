@@ -1,5 +1,5 @@
 // src/modules/m2-joint-biomechanics/E3_ankle_motion.tsx
-import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useLabSimulation } from '../../hooks/useLabSimulation';
 import ExperimentShell, { type StepConfig } from '../../components/ExperimentShell';
 import ContextStep from '../../steps/ContextStep';
@@ -11,157 +11,105 @@ import SummaryStep from '../../steps/SummaryStep';
 import QuizEngine, { type QuizQuestion } from '../../components/QuizEngine';
 import GaitCanvas from '../../components/GaitCanvas';
 import SignalPlot, { type SignalChannel } from '../../components/SignalPlot';
-import { type GaitData, firstStrideSamples } from '../../engine/syntheticGait';
+import { type AnkleCondition, type GaitData, firstStrideSamples } from '../../engine/syntheticGait';
 
 /* ═══════════════════════════════════════════════════════
    Experiment 3 — Ankle — The Propulsion Spring
    Mobility slider changes propulsion and speed.
    ═══════════════════════════════════════════════════════ */
 
-/* ── Results: Mobility slider experiment ── */
+/* ── Results: compare ankle impairments ── */
+
+const CONDITIONS: { id: AnkleCondition; label: string }[] = [
+  { id: 'normal', label: 'Typical ankle' },
+  { id: 'restricted-dorsiflexion', label: 'Stiff ankle (restricted dorsiflexion)' },
+  { id: 'plantarflexor-weakness', label: 'Weak calf muscles (plantarflexor weakness)' },
+  { id: 'foot-drop', label: 'Foot drop (dorsiflexor weakness)' },
+];
+
+function ankleMeasures(data: GaitData) {
+  const count = firstStrideSamples(data);
+  const toeOff = data.events.leftTO[0] ?? Math.round(0.6 * count);
+  const ankle = data.signals.ankleAngle.slice(0, count);
+  return {
+    dorsiflexion: Math.max(...ankle.slice(0, toeOff)),
+    plantarflexion: Math.min(...ankle),
+    swingMin: Math.min(...ankle.slice(toeOff + Math.round(0.3 * (count - toeOff)), count)),
+    propulsion: Math.max(...data.signals.grfAP.slice(0, count)),
+  };
+}
 
 function AnkleResults({ onComplete }: { onComplete?: (score: number) => void }): React.JSX.Element {
   const simulate = useLabSimulation();
-  const [mobility, setMobility] = useState<number>(1.0);
-  const [recordings, setRecordings] = useState<{ mobility: number; speed: number; propulsion: number; peakPF: number }[]>([]);
+  const [condition, setCondition] = useState<AnkleCondition>('normal');
+  const [recorded, setRecorded] = useState<AnkleCondition[]>([]);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [submitted, setSubmitted] = useState(false);
   const [currentSample, setCurrentSample] = useState<number>(0);
 
-  const gaitData: GaitData = useMemo(() => {
-    return simulate({
-      height_cm: 170, weight_kg: 70, sex: 'male', age: 25,
-      distance_m: 10, speed_ms: 1.2, noise: 0.1, seed: 400,
-    });
-  }, [simulate]);
+  const recordings = useMemo(() => Object.fromEntries(CONDITIONS.map(({ id }) => [id, simulate({
+    height_cm: 170, weight_kg: 70, sex: 'male', age: 25, distance_m: 10, speed_ms: 1.2, noise: 0.1, seed: 400,
+  }, { ankleCondition: id, speed_ms: 1.2 })])) as Record<AnkleCondition, GaitData>, [simulate]);
+  const gaitData = recordings[condition];
+  const measures = useMemo(() => Object.fromEntries(CONDITIONS.map(({ id }) => [id, ankleMeasures(recordings[id])])) as Record<AnkleCondition, ReturnType<typeof ankleMeasures>>, [recordings]);
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      setCurrentSample((s) => (s + 1) % gaitData.nSamples);
-    }, 10);
+    const timer = setInterval(() => setCurrentSample((s) => (s + 1) % gaitData.nSamples), 10);
     return () => clearInterval(timer);
   }, [gaitData.nSamples]);
 
-  // Mobility modifies ankle amplitude and derived values
-  const scaledAnkle = useMemo(() => {
-    return gaitData.signals.ankleAngle.map((v) => v * mobility);
-  }, [gaitData.signals.ankleAngle, mobility]);
-
-  const displayedGait = useMemo(() => ({
-    ...gaitData, signals: { ...gaitData.signals, ankleAngle: scaledAnkle, ankleAngleRight: gaitData.signals.ankleAngleRight.map((value) => value * mobility) },
-  }), [gaitData, scaledAnkle, mobility]);
-
-  const peakPF = useMemo(() => {
-    const cycleLen = firstStrideSamples(gaitData);
-    return Number(Math.min(...scaledAnkle.slice(0, cycleLen)).toFixed(1));
-  }, [scaledAnkle, gaitData]);
-
-  const effectiveSpeed = Number(gaitData.params.speed.toFixed(2));
-  const propulsionForce = Math.round(Math.max(...gaitData.signals.grfAP.slice(0, firstStrideSamples(gaitData))));
-
   const channels: SignalChannel[] = useMemo(() => [
-    { id: 'ankleAngle', label: 'Ankle Angle (°)', data: scaledAnkle, color: '#ff7a45', visible: true },
-    { id: 'grfV', label: 'Fore–aft GRF (N)', data: gaitData.signals.grfAP, color: '#a855f7', visible: true },
-  ], [scaledAnkle, gaitData]);
+    { id: 'ankleAngle', label: 'Ankle angle (°, dorsiflexion positive)', data: gaitData.signals.ankleAngle, color: '#ff7a45', visible: true },
+    { id: 'reference', label: 'Typical ankle (°)', data: recordings.normal.signals.ankleAngle, color: '#8892b0', visible: condition !== 'normal', dashed: true },
+  ], [gaitData, recordings, condition]);
 
-  const handleRecord = useCallback((): void => {
-    setRecordings((prev) => prev.some((entry) => entry.mobility === Number(mobility.toFixed(1))) ? prev : [...prev, {
-      mobility: parseFloat(mobility.toFixed(1)),
-      speed: effectiveSpeed,
-      propulsion: propulsionForce,
-      peakPF,
-    }]);
-  }, [mobility, effectiveSpeed, propulsionForce, peakPF]);
-
-  const handleComplete = useCallback((): void => {
-    const score = recordings.length >= 3 ? 100 : Math.round((recordings.length / 3) * 100);
-    onComplete?.(score);
-  }, [recordings, onComplete]);
+  const smallest = (key: 'dorsiflexion' | 'propulsion') =>
+    CONDITIONS.reduce((best, { id }) => measures[id][key] < measures[best][key] ? id : best, CONDITIONS[0].id);
+  const lowestSwing = CONDITIONS.reduce((best, { id }) => measures[id].swingMin < measures[best].swingMin ? id : best, CONDITIONS[0].id);
+  const questions = [
+    { id: 'dorsiflexion', text: 'Which condition has the smallest dorsiflexion peak in stance?', answer: smallest('dorsiflexion') },
+    { id: 'propulsion', text: 'Which condition produces the smallest propulsive (forward) force?', answer: smallest('propulsion') },
+    { id: 'swing', text: 'Which condition keeps the foot most plantarflexed in late swing, risking toe catch?', answer: lowestSwing },
+  ];
+  const allRecorded = CONDITIONS.every(({ id }) => recorded.includes(id));
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      {/* Mobility control */}
-      <div style={{
-        padding: '14px 18px', borderRadius: '12px', background: 'var(--card)', border: '1px solid var(--border)',
-      }}>
-        <div className="lab-phone-row" style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '12px' }}>
-          <label style={{ fontSize: '0.75rem', color: 'var(--text2)', fontWeight: 700, textTransform: 'uppercase' }}>
-            Ankle Mobility:
-          </label>
-          <input type="range" min={0.5} max={2.0} step={0.1} value={mobility}
-            onChange={(e) => setMobility(Number(e.target.value))}
-            style={{ flex: 1, accentColor: '#ff7a45' }} />
-          <span style={{
-            fontSize: '1rem', fontWeight: 700, fontFamily: 'var(--mono)',
-            color: '#ff7a45', minWidth: '50px',
-          }}>
-            {mobility.toFixed(1)}×
-          </span>
-        </div>
-
-        {/* Dynamic metrics */}
-        <div className="lab-phone-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}>
-          {[
-            { label: 'Walking Speed', value: `${effectiveSpeed} m/s`, color: '#4f8cff' },
-            { label: 'Propulsion Force', value: `${propulsionForce} N`, color: '#ff7a45' },
-            { label: 'Peak Plantarflex', value: `${peakPF}°`, color: '#a855f7' },
-          ].map((m) => (
-            <div key={m.label} style={{
-              padding: '10px', borderRadius: '8px', background: 'var(--bg2)',
-              textAlign: 'center',
-            }}>
-              <div style={{ fontSize: '0.5rem', color: 'var(--text3)', textTransform: 'uppercase', marginBottom: '4px' }}>{m.label}</div>
-              <div style={{ fontSize: '1rem', fontWeight: 700, fontFamily: 'var(--mono)', color: m.color }}>{m.value}</div>
-            </div>
-          ))}
-        </div>
-
-        <div className="lab-phone-row" style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
-          <button className="btn-secondary" onClick={handleRecord} style={{ padding: '6px 14px', fontSize: '0.75rem' }}>
-            📝 Record at {mobility.toFixed(1)}×
-          </button>
-          {recordings.length >= 3 && (
-            <button className="btn-primary" onClick={handleComplete} style={{ padding: '6px 14px', fontSize: '0.75rem' }}>
-              Submit {recordings.length} recordings ✓
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Animation + signal */}
-      <GaitCanvas gaitData={displayedGait} currentSample={currentSample} speed={effectiveSpeed} width={600} height={200} />
-      <SignalPlot channels={channels} sampleRate={100} windowSeconds={3} currentSample={currentSample} height={180} />
-
-      {/* Recordings table */}
-      {recordings.length > 0 && (
-        <div style={{
-          padding: '14px', borderRadius: '10px', background: 'var(--card)', border: '1px solid var(--border)',
-        }}>
-          <div style={{ fontSize: '0.6875rem', color: 'var(--accent)', fontWeight: 700, textTransform: 'uppercase', marginBottom: '8px' }}>
-            📋 Recorded Data ({recordings.length}/3 minimum)
-          </div>
-          <div className="lab-phone-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '4px', fontSize: '0.6875rem' }}>
-            <div style={{ color: 'var(--text3)', fontWeight: 600 }}>Mobility</div>
-            <div style={{ color: 'var(--text3)', fontWeight: 600 }}>Speed</div>
-            <div style={{ color: 'var(--text3)', fontWeight: 600 }}>Propulsion</div>
-            <div style={{ color: 'var(--text3)', fontWeight: 600 }}>Peak PF</div>
-            {recordings.map((r, i) => (
-              <React.Fragment key={i}>
-                <div style={{ fontFamily: 'var(--mono)', color: '#ff7a45' }}>{r.mobility}×</div>
-                <div style={{ fontFamily: 'var(--mono)', color: '#4f8cff' }}>{r.speed} m/s</div>
-                <div style={{ fontFamily: 'var(--mono)', color: 'var(--text2)' }}>{r.propulsion} N</div>
-                <div style={{ fontFamily: 'var(--mono)', color: '#a855f7' }}>{r.peakPF}°</div>
-              </React.Fragment>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Spring metaphor */}
-      <div style={{
-        padding: '12px 16px', borderRadius: '10px', fontSize: '0.8125rem', lineHeight: 1.6,
-        background: '#ff7a4510', borderLeft: '3px solid #ff7a45', color: 'var(--text2)',
-      }}>
-        🔧 <strong>Model control:</strong> The control scales the angle excursion of the educational trace. Body mass and speed stay fixed so the displayed force trace is a reference for timing.
-      </div>
+    <div className="lab-stack">
+      <h2>Compare ankle impairments</h2>
+      <p>Record each condition, compare the measures, then answer from your table. Walking speed is fixed at 1.2 m/s.</p>
+      <label>Condition
+        <select value={condition} onChange={(event) => setCondition(event.target.value as AnkleCondition)}>
+          {CONDITIONS.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+        </select>
+      </label>
+      <button type="button" className="btn-secondary" disabled={recorded.includes(condition)} onClick={() => setRecorded([...recorded, condition])}>
+        Record this condition
+      </button>
+      <GaitCanvas gaitData={gaitData} currentSample={currentSample} width={600} height={200} />
+      <SignalPlot channels={channels} sampleRate={gaitData.sampleRate} windowSeconds={3} currentSample={currentSample} height={180} />
+      {recorded.length > 0 && <div className="studio-table-scroll" tabIndex={0} aria-label="Recorded ankle measures">
+        <table>
+          <thead><tr><th scope="col">Condition</th><th scope="col">Peak dorsiflexion in stance</th><th scope="col">Peak plantarflexion</th><th scope="col">Ankle in late swing (min)</th><th scope="col">Peak propulsive force</th></tr></thead>
+          <tbody>{recorded.map((id) => (
+            <tr key={id}><th scope="row">{CONDITIONS.find((c) => c.id === id)?.label}</th>
+              <td>{measures[id].dorsiflexion.toFixed(1)}°</td><td>{measures[id].plantarflexion.toFixed(1)}°</td>
+              <td>{measures[id].swingMin.toFixed(1)}°</td><td>{measures[id].propulsion.toFixed(0)} N</td></tr>
+          ))}</tbody>
+        </table>
+      </div>}
+      {allRecorded && questions.map((question) => (
+        <label key={question.id}>{question.text}
+          <select value={answers[question.id] ?? ''} disabled={submitted} onChange={(event) => setAnswers({ ...answers, [question.id]: event.target.value })}>
+            <option value="">Choose</option>
+            {CONDITIONS.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+          </select>
+          {submitted && <span> {answers[question.id] === question.answer ? '✅' : `❌ ${CONDITIONS.find((c) => c.id === question.answer)?.label}`}</span>}
+        </label>
+      ))}
+      {allRecorded && !submitted && <button type="button" className="btn-primary" disabled={questions.some((q) => !answers[q.id])} onClick={() => {
+        setSubmitted(true);
+        onComplete?.(Math.round(100 * questions.filter((q) => answers[q.id] === q.answer).length / questions.length));
+      }}>Check answers</button>}
     </div>
   );
 }
@@ -170,42 +118,27 @@ function AnkleResults({ onComplete }: { onComplete?: (score: number) => void }):
 
 function AnklePractice(): React.JSX.Element {
   const simulate = useLabSimulation();
-  const [mobility, setMobility] = useState<number>(1.0);
-  const gaitData: GaitData = useMemo(() => {
-    return simulate({
-      height_cm: 170, weight_kg: 70, sex: 'male', age: 25,
-      distance_m: 15, speed_ms: 1.2, noise: 0.3, seed: 410,
-    });
-  }, [simulate]);
-
-  const scaledAnkle = useMemo(() => gaitData.signals.ankleAngle.map((v) => v * mobility), [gaitData, mobility]);
-  const displayedGait = useMemo(() => ({
-    ...gaitData, signals: { ...gaitData.signals, ankleAngle: scaledAnkle, ankleAngleRight: gaitData.signals.ankleAngleRight.map((value) => value * mobility) },
-  }), [gaitData, scaledAnkle, mobility]);
+  const [condition, setCondition] = useState<AnkleCondition>('foot-drop');
+  const gaitData: GaitData = useMemo(() => simulate({
+    height_cm: 170, weight_kg: 70, sex: 'male', age: 25, distance_m: 15, speed_ms: 1.2, noise: 0.3, seed: 410,
+  }, { ankleCondition: condition, speed_ms: 1.2 }), [simulate, condition]);
   const [currentSample, setCurrentSample] = useState<number>(0);
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      setCurrentSample((s) => (s + 1) % gaitData.nSamples);
-    }, 10);
+    const timer = setInterval(() => setCurrentSample((s) => (s + 1) % gaitData.nSamples), 10);
     return () => clearInterval(timer);
   }, [gaitData.nSamples]);
 
-  const channels: SignalChannel[] = useMemo(() => [
-    { id: 'ankleAngle', label: 'Ankle (°)', data: scaledAnkle, color: '#ff7a45', visible: true },
-  ], [scaledAnkle]);
-
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      <div className="lab-phone-row" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-        <label style={{ fontSize: '0.75rem', color: 'var(--text2)' }}>Mobility:</label>
-        <input type="range" min={0.3} max={2.5} step={0.1} value={mobility}
-          onChange={(e) => setMobility(Number(e.target.value))}
-          style={{ flex: 1, accentColor: '#ff7a45' }} />
-        <span style={{ fontFamily: 'var(--mono)', color: '#ff7a45', fontSize: '0.875rem' }}>{mobility.toFixed(1)}×</span>
-      </div>
-      <GaitCanvas gaitData={displayedGait} currentSample={currentSample} speed={1.2 * (0.7 + mobility * 0.3)} width={600} height={200} />
-      <SignalPlot channels={channels} sampleRate={100} windowSeconds={3} currentSample={currentSample} height={160} />
+    <div className="lab-stack">
+      <label>Condition
+        <select value={condition} onChange={(event) => setCondition(event.target.value as AnkleCondition)}>
+          {CONDITIONS.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+        </select>
+      </label>
+      <GaitCanvas gaitData={gaitData} currentSample={currentSample} width={600} height={200} />
+      <SignalPlot channels={[{ id: 'ankleAngle', label: 'Ankle (°)', data: gaitData.signals.ankleAngle, color: '#ff7a45', visible: true }]}
+        sampleRate={gaitData.sampleRate} windowSeconds={3} currentSample={currentSample} height={160} />
     </div>
   );
 }
@@ -277,9 +210,9 @@ Joint power is the product of joint moment and angular velocity, so a joint angl
       component: (
         <ProtocolStep steps={[
           { id: 'p1', title: 'Observe Push-Off', description: 'Watch the animation around toe-off. Notice the rapid ankle plantarflexion during push-off.', icon: '🦶' },
-          { id: 'p2', title: 'Read the Mobility Slider', description: 'Use the slider to scale the ankle angle from 0.5× to 2.0×.', icon: '🔧' },
-          { id: 'p3', title: 'Compare angle with force', description: 'Observe how the signed plantarflexion peak changes while the reference speed and ground reaction force stay fixed.', icon: '⚡' },
-          { id: 'p4', title: 'Record 3 Conditions', description: 'Record data at 3 different mobility settings (e.g., 0.5×, 1.0×, 2.0×). You need at least 3 recordings to complete this step.', icon: '📝' },
+          { id: 'p2', title: 'Choose a condition', description: 'Switch between a typical ankle, a stiff ankle, weak calf muscles and foot drop.', icon: '🔧' },
+          { id: 'p3', title: 'Compare angle with force', description: 'Compare the dorsiflexion peak, push-off plantarflexion, late-swing position and propulsive force.', icon: '⚡' },
+          { id: 'p4', title: 'Record all four', description: 'Record each condition, then use your table to answer three questions.', icon: '📝' },
         ]} />
       ),
     },
@@ -307,7 +240,7 @@ Joint power is the product of joint moment and angular velocity, so a joint angl
         <SummaryStep
           experimentTitle="Ankle — The Propulsion Spring"
           keyFormula="Joint power = joint moment × angular velocity"
-          keyConcept="The ankle moves into plantarflexion near push-off. This exercise changes the angle excursion while holding the reference force trace fixed."
+          keyConcept="A stiff ankle caps terminal-stance dorsiflexion; weak calf muscles allow excess dorsiflexion and reduce push-off and propulsion; foot drop leaves the foot plantarflexed in swing and at contact."
           moduleId="m2" expId="ankle-motion"
           nextExpPath="/experiment/m2/angle-angle-diagrams"
         />

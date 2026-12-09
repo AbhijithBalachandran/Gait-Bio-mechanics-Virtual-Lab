@@ -21,8 +21,8 @@ public class CsvExportPlugin extends Plugin {
         String filename = call.getString("filename");
         String mimeType = call.getString("mimeType", "text/csv");
         if (filename == null || contents(call) == null ||
-                (!"text/csv".equals(mimeType) && !"text/html".equals(mimeType))) {
-            call.reject("A filename and CSV or HTML data are required.");
+                (!"text/csv".equals(mimeType) && !"text/html".equals(mimeType) && !"application/json".equals(mimeType))) {
+            call.reject("A filename and CSV, HTML or JSON data are required.");
             return;
         }
 

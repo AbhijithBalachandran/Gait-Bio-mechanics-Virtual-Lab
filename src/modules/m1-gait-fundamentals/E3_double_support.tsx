@@ -42,7 +42,7 @@ function DoubleSupportResults({ onComplete }: { onComplete?: (score: number) => 
       <p>Move through the first stride and mark the start and end of each overlap between the left and right contact traces.</p>
       <SignalPlot channels={[
         { id: 'left-contact', label: 'Left contact', data: data.signals.leftContact.slice(0, count).map(Number), color: '#4f8cff', visible: true },
-        { id: 'right-contact', label: 'Right contact', data: data.signals.rightContact.slice(0, count).map(Number), color: '#ffa940', visible: true },
+        { id: 'right-contact', label: 'Right contact', data: data.signals.rightContact.slice(0, count).map(Number), color: '#ffa940', visible: true, dashed: true },
       ]} sampleRate={data.sampleRate} currentSample={Math.min(sample, count - 1)} windowSeconds={data.params.cycleTime} />
       <label>Stride position {Math.round(sample * 100 / count)}%
         <input type="range" min={0} max={count} value={sample} onChange={(event) => setSample(Number(event.target.value))} />

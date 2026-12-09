@@ -19,6 +19,7 @@ import {
 } from '../src/engine/labMissions';
 import { demoStudyRows, exportDemoStudy } from '../src/engine/studyDemo';
 import { labReport } from '../src/engine/labReport';
+import { exportProgress, getDefaultState, parseSavedState } from '../src/context/progress';
 import {
   applyClockError, blandAltman, crossCorrelationLag, intraclassCorrelation, minimalDetectableChange, parseCsv, sampleRateFromTime,
   standardErrorOfMeasurement,
@@ -512,4 +513,26 @@ test('T15: CSV import handles delimiters, headers, missing cells and sample rate
   assert.equal(tab.delimiter, '\t');
   assert.throws(() => parseCsv('only_header\n'), RangeError);
   assert.throws(() => parseCsv('a\n1\n2\n'), RangeError);
+});
+
+test('T16: saved progress survives corruption, old formats and round trips through a file', () => {
+  assert.equal(parseSavedState(null), null);
+  assert.equal(parseSavedState('{not json'), null);
+  assert.equal(parseSavedState('[1,2,3]'), null);
+  const legacy = parseSavedState(JSON.stringify({ xp: 1250, completedExperiments: ['gait-cycle'], level: 99, junk: true }))!;
+  assert.equal(legacy.level, 4, 'level is recomputed from XP');
+  assert.deepEqual(legacy.completedExperiments, ['gait-cycle']);
+  assert.deepEqual(legacy.missionBest, {});
+  assert.equal(legacy.openAllModules, false);
+  const hostile = parseSavedState(JSON.stringify({ xp: -5, completedExperiments: 'all', earnedBadges: [1, 2], missionBest: 'x' }))!;
+  assert.equal(hostile.xp, 0);
+  assert.deepEqual(hostile.completedExperiments, []);
+  assert.deepEqual(hostile.earnedBadges, []);
+  assert.deepEqual(hostile.missionBest, {});
+  const state = { ...getDefaultState(), xp: 2600, earnedBadges: ['gait-watcher'], openAllModules: true };
+  const restored = parseSavedState(exportProgress(state))!;
+  assert.equal(restored.xp, 2600);
+  assert.equal(restored.level, 6);
+  assert.deepEqual(restored.earnedBadges, ['gait-watcher']);
+  assert.equal(restored.openAllModules, true);
 });

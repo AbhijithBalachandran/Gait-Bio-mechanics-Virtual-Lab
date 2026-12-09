@@ -4,7 +4,7 @@ const fileExport = registerPlugin<{
   save(options: { filename: string; csv?: string; content?: string; mimeType?: string }): Promise<{ saved: boolean }>;
 }>('CsvExport');
 
-export async function saveLabFile(filename: string, blob: Blob, mimeType: 'text/csv' | 'text/html'): Promise<boolean> {
+export async function saveLabFile(filename: string, blob: Blob, mimeType: 'text/csv' | 'text/html' | 'application/json'): Promise<boolean> {
   if (Capacitor.getPlatform() === 'android') {
     const content = await blob.text();
     const result = await fileExport.save(mimeType === 'text/csv'

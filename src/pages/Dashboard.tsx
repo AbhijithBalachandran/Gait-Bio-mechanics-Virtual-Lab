@@ -12,6 +12,7 @@ import {
   Legend,
 } from 'chart.js';
 import { useGameState, LEVEL_THRESHOLDS } from '../context/GameState';
+import ProgressTools from '../components/ProgressTools';
 import { MODULES } from '../data/modules';
 import { EXPERIMENTS } from '../data/experiments';
 import { BADGES, type BadgeConfig } from '../data/badges';
@@ -434,6 +435,8 @@ function Dashboard(): React.JSX.Element {
           />
         ))}
       </div>
+
+      <ProgressTools />
 
       {/* Responsive */}
       <style>{`

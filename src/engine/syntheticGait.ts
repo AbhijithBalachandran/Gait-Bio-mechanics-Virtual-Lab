@@ -37,6 +37,8 @@ export type Segment = 'foot' | 'shank' | 'thigh';
 export type Pathology = 'normal' | 'parkinsonian' | 'hemiplegic' | 'antalgic';
 export type Severity = 'mild' | 'moderate' | 'severe';
 export type Side = 'left' | 'right';
+/** Isolated ankle impairment applied to both limbs, for the ankle kinematics experiment. */
+export type AnkleCondition = 'normal' | 'restricted-dorsiflexion' | 'plantarflexor-weakness' | 'foot-drop';
 
 /** Measurement imperfections applied to the simulated inertial sensor. */
 export interface SensorModel {
@@ -85,6 +87,7 @@ export interface GaitInput {
   sensor?: SensorModel;
   /** Add a brief heel-strike impact transient to the vertical force. */
   heelImpact?: boolean;
+  ankleCondition?: AnkleCondition;
 }
 
 export interface GaitDataPoint {
@@ -243,6 +246,7 @@ export function pchip(points: Landmarks, periodic = false): (x: number) => numbe
    ═══════════════════════════════════════════════════════ */
 
 interface LimbPattern {
+  ankleDorsiflexionPeak?: number;
   hipOffset: number;
   hipRange: number;
   kneeOffset: number;
@@ -267,7 +271,7 @@ function limbCurves(limb: LimbPattern) {
     hip: pchip([[0, hip(30)], [0.1, hip(27)], [0.49, hip(-14)], [0.62, hip(-7)], [0.88, hip(32)], [1, hip(30)]], true),
     knee: pchip([[0, knee(5)], [0.14, knee(limb.kneeLoading)], [0.42, knee(5)], [0.6, knee(5 + 32 * swingScale)],
       [0.74, knee(limb.kneeSwing)], [0.95, knee(8)], [1, knee(5)]], true),
-    ankle: pchip([[0, limb.ankleContact], [0.09, Math.min(ankleLoading, limb.ankleContact - 1)], [0.47, 10],
+    ankle: pchip([[0, limb.ankleContact], [0.09, Math.min(ankleLoading, limb.ankleContact - 1)], [0.47, limb.ankleDorsiflexionPeak ?? 10],
       [0.6, limb.anklePushOff], [0.78, limb.ankleSwing], [1, limb.ankleContact]], true),
   };
 }
@@ -602,10 +606,25 @@ export function generateGaitData(input: GaitInput): GaitData {
       ? [initial / params.stanceRatio, terminal / params.stanceRatio]
       : [terminal / params.rightStanceRatio, initial / params.rightStanceRatio];
   };
+  const ankleCondition = (limb: LimbPattern): LimbPattern => {
+    switch (input.ankleCondition) {
+      // A stiff ankle cannot let the shank rotate forward over the foot in terminal stance.
+      case 'restricted-dorsiflexion': return { ...limb, ankleDorsiflexionPeak: 2 };
+      // Weak calf muscles allow excessive dorsiflexion and give little push-off.
+      case 'plantarflexor-weakness': return { ...limb, ankleDorsiflexionPeak: 16, anklePushOff: -5 };
+      // Weak dorsiflexors: the foot is plantarflexed in swing and lands flat or toe-first.
+      case 'foot-drop': return { ...limb, ankleSwing: -12, ankleContact: -10 };
+      default: return limb;
+    }
+  };
   const makeSide = (side: Side) => {
     const isAffected = side === affected;
-    const limb = speedLimb(isAffected ? spec.affectedLimb : spec.otherLimb);
-    const load = (isAffected ? spec.affectedLoad : spec.otherLoad)(speedLoad);
+    const limb = ankleCondition(speedLimb(isAffected ? spec.affectedLimb : spec.otherLimb));
+    const baseLoad = (isAffected ? spec.affectedLoad : spec.otherLoad)(speedLoad);
+    const load: LoadPattern = input.ankleCondition === 'plantarflexor-weakness'
+      // At steady speed braking must shrink with propulsion, because the stride's net AP impulse is zero.
+      ? { ...baseLoad, propulsion: baseLoad.propulsion * 0.5, braking: baseLoad.braking * 0.5, secondPeak: 1 + (baseLoad.secondPeak - 1) * 0.4 }
+      : input.ankleCondition === 'foot-drop' ? { ...baseLoad, heelLoadAtContact: 0.3 } : baseLoad;
     const curves = limbCurves(limb);
     return {
       /** Joint-chain foot angle when the heel starts to rise (template coordinate 0.40). */

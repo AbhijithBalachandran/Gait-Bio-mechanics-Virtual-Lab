@@ -267,12 +267,13 @@ const EXPERIMENT_MAP: Record<string, React.ComponentType> = {
 
 function ExperimentPage(): React.JSX.Element {
   const { moduleId, expId } = useParams<{ moduleId: string; expId: string }>();
-  const { completedExperiments } = useGameState();
+  const { completedExperiments, openAllModules } = useGameState();
   const experiments = getExperimentsByModule(moduleId ?? '');
   const index = experiments.findIndex((experiment) => experiment.id === expId);
   const previous = experiments[index - 1];
   const completed = new Set(completedExperiments);
-  const prerequisite = modulePrerequisite(moduleId ?? '', completed) ?? (previous && !completed.has(previous.id) ? previous.title : null);
+  const prerequisite = openAllModules ? null
+    : modulePrerequisite(moduleId ?? '', completed) ?? (previous && !completed.has(previous.id) ? previous.title : null);
   const Component = expId ? EXPERIMENT_MAP[expId] : undefined;
 
   if (!Component || index < 0 || prerequisite) {

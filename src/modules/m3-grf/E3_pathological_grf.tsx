@@ -79,7 +79,7 @@ function PathologicalResults({ onComplete }: { onComplete?: (score: number) => v
     const color = viewMode === 'explore' ? PATHOLOGY_COLORS[selectedPathology] : '#4f8cff';
     return [
       { id: 'grfV_path', label: 'Left vertical GRF (N)', data: pathData.signals.grfVertical, color, visible: true },
-      { id: 'grfV_right', label: 'Right vertical GRF (N)', data: pathData.signals.rightGrfVertical, color: '#ffa940', visible: true },
+      { id: 'grfV_right', label: 'Right vertical GRF (N)', data: pathData.signals.rightGrfVertical, color: '#ffa940', visible: true, dashed: true },
     ];
   }, [pathData, viewMode, selectedPathology]);
   const forceAxisMax = useMemo(() => {

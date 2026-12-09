@@ -13,6 +13,7 @@ This document describes how KinetraxLearn simulates walking: every equation, par
 - The nominal stride time `T = n / fs`, where `n = round(120·fs / cadence)` samples, so every nominal stride is a whole number of samples.
 - **Stride-to-stride variability.** Each stride length in samples is `n_k = round(n·(1 + CV·z_k))`, with `z_k` a seeded standard normal clamped to ±2.5. Biological variability uses its own random stream, separate from sensor noise. Default CV by pattern: typical 1.5%; Parkinsonian 1.5 + 1.5·s %; hemiparetic 2 + 1.5·s %; antalgic 2% (s is the severity factor, §6). Healthy adults typically show stride-time CV of about 1–3%, and variability is raised in Parkinson's disease [Hausdorff 2009].
 - Within stride *k* the left phase is `p = (t − t_k)/T_k` (0–1). The right phase is `p − φ_R` wrapped to 0–1, where `φ_R` is the right initial-contact offset (§3).
+- Because stride lengths are whole numbers of samples, every left contact falls exactly on a sample. A real sensor samples independently of when the foot lands, so the sampling-rate activity takes its slower rates from a 1000 Hz recording at offset sample instants.
 - Events (`leftIC`, `leftTO`, `rightIC`, `rightTO`) are the sample indices where each foot's contact starts or ends. The right foot is already in stance at sample 0, which is not an event.
 
 ## 2. Spatiotemporal parameters
@@ -74,6 +75,8 @@ Severity factor `s`: mild 0.5, moderate 1, severe 1.5. The affected side (hemipa
 | Joint changes | flexed posture (hip, knee +5·s°), hip range ×(1 − 0.25·s), knee swing −8·s°, reduced push-off, flatter contact (ankle at contact −6·s°) | hip range ×(1 − 0.2·s), stiff knee (swing −17·s°), plantarflexed contact −6·s°, foot drop (swing ankle 2 − 10·s°), reduced push-off | hip range ×(1 − 0.1·s), knee loading −4·s°, reduced push-off |
 | Loading | flatter vertical force, smaller braking and propulsion, heel load at contact 1 − 0.5·s | lower second peak and propulsion, limb load ×(1 − 0.1·s), heel load at contact 1 − 0.55·s | lower first peak, limb load ×(1 − 0.2·s) |
 | Stride CV default | 1.5 + 1.5·s % | 2 + 1.5·s % | 2% |
+
+**Isolated ankle conditions** (`ankleCondition`, both limbs, used in the ankle experiment): restricted dorsiflexion caps the terminal-stance dorsiflexion peak at 2°; plantarflexor weakness raises it to 16°, limits push-off plantarflexion to −5° and halves braking and propulsion (they must stay equal at steady speed); foot drop holds the ankle at −12° in swing and −10° at contact, with little heel load at contact.
 
 Typical outcomes (moderate, 170 cm): Parkinsonian cadence ≈ 125 steps/min and step ≈ 0.49 m; hemiparetic cadence ≈ 90 steps/min; antalgic stance-time symmetry index ≈ 30%.
 

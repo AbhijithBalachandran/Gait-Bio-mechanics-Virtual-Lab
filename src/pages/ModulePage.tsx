@@ -236,7 +236,7 @@ function ExperimentRow({ experiment, index, color, moduleId, isLocked }: Experim
 
 function ModulePage(): React.JSX.Element {
   const { moduleId } = useParams<{ moduleId: string }>();
-  const { completedExperiments } = useGameState();
+  const { completedExperiments, openAllModules } = useGameState();
   const mod = MODULES.find((m) => m.id === moduleId);
 
   if (!mod) {
@@ -257,6 +257,7 @@ function ModulePage(): React.JSX.Element {
   const prerequisite = modulePrerequisite(mod.id, new Set(completedExperiments));
 
   const isExpLocked = (index: number): boolean => {
+    if (openAllModules) return false;
     if (prerequisite) return true;
     if (index === 0) return false;
     return !completedExperiments.includes(experiments[index - 1].id);

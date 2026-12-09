@@ -336,7 +336,7 @@ function ModuleCard({ module, index, isLocked, completionPercent }: ModuleCardPr
    ═══════════════════════════════════════════════════════ */
 
 function Home(): React.JSX.Element {
-  const { completedExperiments, completedSteps, hasLegacyProgress } = useGameState();
+  const { completedExperiments, completedSteps, hasLegacyProgress, openAllModules } = useGameState();
   const [query, setQuery] = useState('');
   const completed = new Set(completedExperiments);
   const terms = query.toLowerCase().split(/[\s–—-]+/).filter(Boolean);
@@ -469,7 +469,7 @@ function Home(): React.JSX.Element {
               key={module.id}
               module={module}
               index={i}
-              isLocked={Boolean(prerequisite)}
+              isLocked={!openAllModules && Boolean(prerequisite)}
               completionPercent={completionPercent}
             />
           ))}
