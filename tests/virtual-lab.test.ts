@@ -19,6 +19,10 @@ import {
 } from '../src/engine/labMissions';
 import { demoStudyRows, exportDemoStudy } from '../src/engine/studyDemo';
 import { labReport } from '../src/engine/labReport';
+import {
+  applyClockError, blandAltman, crossCorrelationLag, intraclassCorrelation, minimalDetectableChange, parseCsv, sampleRateFromTime,
+  standardErrorOfMeasurement,
+} from '../src/engine/analysis';
 
 const subject: GaitInput = { height_cm: 170, weight_kg: 70, sex: 'male', age: 25, distance_m: 20, seed: 42, noise: 0 };
 const PATHOLOGIES: Pathology[] = ['normal', 'parkinsonian', 'hemiplegic', 'antalgic'];
@@ -462,4 +466,50 @@ test('31 unique experiments retain the eight-module sequence', () => {
   assert.deepEqual(MODULES.flatMap(module => module.experimentIds), ids);
   assert.equal(modulePrerequisite('m8', new Set()), 'Pathological Gait');
   assert.equal(modulePrerequisite('m8', new Set(ids)), null);
+});
+
+/* ── Measurement analysis (1.4.0) ── */
+
+test('ICC reproduces the Shrout and Fleiss (1979) worked example; SEM and MDC follow', () => {
+  const ratings = [[9, 2, 5, 8], [6, 1, 3, 2], [8, 4, 6, 8], [7, 1, 2, 6], [10, 5, 6, 9], [6, 2, 4, 7]];
+  const { icc21, icc31 } = intraclassCorrelation(ratings);
+  assert(Math.abs(icc21 - 0.29) < 0.01, `ICC(2,1) ${icc21}`);
+  assert(Math.abs(icc31 - 0.71) < 0.01, `ICC(3,1) ${icc31}`);
+  const sem = standardErrorOfMeasurement(10, 0.91);
+  assert(Math.abs(sem - 3) < 1e-9);
+  assert(Math.abs(minimalDetectableChange(sem) - 1.96 * Math.SQRT2 * 3) < 1e-9);
+  assert.throws(() => intraclassCorrelation([[1, 2]]), RangeError);
+});
+
+test('Bland–Altman bias and limits of agreement', () => {
+  const reference = [100, 110, 120, 130, 140];
+  const method = [102, 111, 123, 131, 143];
+  const result = blandAltman(reference, method);
+  assert.equal(result.bias, 2);
+  assert(Math.abs(result.sd - 1) < 1e-9);
+  assert(Math.abs(result.upper - 3.96) < 1e-9 && Math.abs(result.lower - 0.04) < 1e-9);
+  assert.throws(() => blandAltman([1], [1]), RangeError);
+});
+
+test('clock offset is recovered by cross-correlation', () => {
+  const { signals, sampleRate } = generateGaitData({ ...subject, distance_m: 8, strideCv: 0 });
+  const late = applyClockError(signals.rightGyroY, sampleRate, 0.25);
+  assert.equal(crossCorrelationLag(signals.rightGyroY, late, 60), -25);
+  const drifting = applyClockError(signals.gyroY, sampleRate, 0, 20000);
+  assert.notDeepEqual(drifting.slice(-50), signals.gyroY.slice(-50));
+});
+
+test('T15: CSV import handles delimiters, headers, missing cells and sample rate', () => {
+  const comma = parseCsv('time_s,acc_z\n0,9.8\n0.01,10.2\n0.02,\n');
+  assert.deepEqual(comma.headers, ['time_s', 'acc_z']);
+  assert.equal(comma.rowCount, 3);
+  assert(Number.isNaN(comma.columns[1][2]));
+  assert(Math.abs(sampleRateFromTime(comma.columns[0])! - 100) < 1e-6);
+  const semicolon = parseCsv('"t";"heel"\n0;0,5\n0,01;0,75\n');
+  assert.equal(semicolon.delimiter, ';');
+  assert.deepEqual(semicolon.columns[1], [0.5, 0.75]);
+  const tab = parseCsv('t\tx\n0\t1\n');
+  assert.equal(tab.delimiter, '\t');
+  assert.throws(() => parseCsv('only_header\n'), RangeError);
+  assert.throws(() => parseCsv('a\n1\n2\n'), RangeError);
 });

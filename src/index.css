@@ -695,3 +695,14 @@ textarea::placeholder {
 }
 .data-source-simulated { color: #c4b5fd; border: 1px solid #a78bfa66; background: #a78bfa14; }
 .data-source-measured { color: #86efac; border: 1px solid #4ade8066; background: #4ade8014; }
+
+/* Tap the Contact: a large, easy target for mouse, touch and keyboard */
+.studio-tap {
+  min-width: 180px;
+  min-height: 64px;
+  font-size: 1.125rem !important;
+}
+.studio-tap:focus-visible {
+  outline: 3px solid #ffd166;
+  outline-offset: 3px;
+}

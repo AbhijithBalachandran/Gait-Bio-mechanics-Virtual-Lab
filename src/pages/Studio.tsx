@@ -6,17 +6,30 @@ import { formatMissionCode, MISSION_CASES, parseMissionCode, type MissionCase } 
 import DetectorMission from '../components/studio/DetectorMission';
 import CompareTrials from '../components/studio/CompareTrials';
 import ResearchDemo from '../components/studio/ResearchDemo';
-import TimingPractice from '../components/studio/TimingPractice';
+import TapContact from '../components/studio/TapContact';
+import SensorMounting from '../components/studio/SensorMounting';
+import FsrBench from '../components/studio/FsrBench';
+import SyncLab from '../components/studio/SyncLab';
+import SamplingLab from '../components/studio/SamplingLab';
+import AgreementLab from '../components/studio/AgreementLab';
+import CsvImport from '../components/studio/CsvImport';
 
 const ACTIVITIES = [
   { id: 'missions', label: 'Signal Detective' },
+  { id: 'tap', label: 'Tap the Contact' },
   { id: 'compare', label: 'Compare Trials' },
   { id: 'workbench', label: 'Wearable Workbench' },
+  { id: 'mounting', label: 'Sensor Mounting' },
+  { id: 'fsr', label: 'FSR Bench' },
+  { id: 'sync', label: 'Two Clocks' },
+  { id: 'sampling', label: 'Sampling Rate' },
+  { id: 'agreement', label: 'Agreement & Reliability' },
+  { id: 'import', label: 'Your Data' },
   { id: 'classroom', label: 'Classroom Challenge' },
-  { id: 'timing', label: 'Timing Practice' },
   { id: 'research', label: 'Research Demo' },
 ] as const;
 const CASES = Object.keys(MISSION_CASES) as MissionCase[];
+const LAB_BESTS: string[] = ['tap', 'mounting', 'fsr', 'sync', 'sampling', 'agreement'];
 const beginnerCode = formatMissionCode('impacts', 71);
 const medal = (score: number) => score >= 95 ? 'Gold' : score >= 80 ? 'Silver' : score >= 60 ? 'Bronze' : 'In practice';
 
@@ -131,7 +144,15 @@ export default function Studio() {
       {activity === 'workbench' && <DetectorMission kind="mixed" seed={311} workbench />}
       {activity === 'classroom' && <ClassroomChallenge key={classroomCode ?? 'new'} requestedCode={classroomCode}
         openCode={(code) => setParams({ activity: 'classroom', code })} />}
-      {activity === 'timing' && <TimingPractice />}
+      {activity === 'tap' && <TapContact key="tap" onComplete={(score) => saveMissionBest('lab-tap', score)} />}
+      {activity === 'mounting' && <SensorMounting onComplete={(score) => saveMissionBest('lab-mounting', score)} />}
+      {activity === 'fsr' && <FsrBench onComplete={(score) => saveMissionBest('lab-fsr', score)} />}
+      {activity === 'sync' && <SyncLab onComplete={(score) => saveMissionBest('lab-sync', score)} />}
+      {activity === 'sampling' && <SamplingLab onComplete={(score) => saveMissionBest('lab-sampling', score)} />}
+      {activity === 'agreement' && <AgreementLab onComplete={(score) => saveMissionBest('lab-agreement', score)} />}
+      {activity === 'import' && <CsvImport />}
+      {LAB_BESTS.includes(activity) && missionBest[`lab-${activity}`] !== undefined &&
+        <p className="studio-best">Best score on this device: <strong>{missionBest[`lab-${activity}`]}</strong></p>}
       {activity === 'research' && <ResearchDemo />}
     </div>
   );

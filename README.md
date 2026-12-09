@@ -39,7 +39,13 @@ Open **Missions** from the lab home page. Use standard keyboard navigation, mous
 - **Compare Trials.** Vary speed, sensor noise or external support one at a time. The trials share a time window, axes and playback cursor. The support comparison applies a simple force scaling with fixed motion.
 - **Wearable Workbench.** Compare foot, shank and thigh IMUs and the combined heel and toe FSR signal. Change the detection rule, threshold hysteresis, smoothing and minimum spacing. Each sensor has realistic weaknesses, including insole slip, dropouts and drift. The same workbench is available in the course capstone.
 - **Classroom Challenge.** Share a code or web link to reproduce the same synthetic case. Students can save an HTML report with plots, settings and scores. The Android APK uses the system file picker.
-- **Timing Practice.** Try a visual response cue with keyboard, mouse or touch. The estimated time includes device latency and is discarded when you leave the activity.
+- **Tap the Contact.** Tap along with the animated walker at each left-foot initial contact, at four levels. Scores combine hits within ±150 ms and timing error, and report whether you tap early or late.
+- **Sensor Mounting.** Tilt and turn a foot IMU to see how its axes mix, then estimate a hidden mounting tilt from the still foot-flat reading and correct it.
+- **FSR Bench.** Follow force → resistance → voltage → ADC counts, see saturation and loading/unloading hysteresis, and work out how much a loading-curve calibration overestimates force while unloading.
+- **Two Clocks.** A late clock on one foot's sensor creates false step-time asymmetry; calculate the apparent asymmetry and the clock offset, then realign the sensors.
+- **Sampling Rate.** Sample the same contact at 25–500 Hz against a 1000 Hz reference and see timing resolution and lost impact peaks.
+- **Agreement & Reliability.** Compare a detector with the reference across ten simulated participants (Bland–Altman bias and limits of agreement) and between two sessions (ICC, SEM and minimal detectable change).
+- **Your Data.** Load a CSV recording from your own sensor; it is read on the device only. Choose the time and signal columns, detect events and compute stride times. Plots of imported files are labelled *Measured data* unless the file is marked as simulated.
 - **Research Demo.** Inspect and export fictional trial records with answered, interrupted and timeout examples. This version sends no research data and has no student tracking. A real study needs institution-approved consent and storage plus an independently reviewed assessment bank.
 
 ## Classroom practical on simulated gait signals
