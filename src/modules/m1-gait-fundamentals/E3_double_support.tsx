@@ -163,7 +163,7 @@ Double-support duration varies with walking speed and the individual. In this si
         <MaterialsStep onComplete={reportScore}
           requiredPlacements={[
             { sensorId: 'imu-foot', zone: 'LEFT_FOOT' },
-            { sensorId: 'fsr-heel', zone: 'R_HEEL' },
+            { sensorId: 'fsr-heel', zone: 'L_HEEL' },
           ]}
         />
       ),

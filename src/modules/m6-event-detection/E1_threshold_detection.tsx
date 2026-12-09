@@ -26,7 +26,7 @@ function TheoryStep(): React.JSX.Element {
         <strong>Weakness:</strong> Highly sensitive to noise. Requires manual threshold tuning which may not generalize across different walking speeds or subjects.
       </p>
       <p>
-        <strong>Statistic:</strong> A single threshold comparison per sample has constant computational cost. Runtime depends on the device and implementation.
+        <strong>Note:</strong> A single threshold comparison per sample has constant computational cost. Runtime depends on the device and implementation.
       </p>
       <p>
         <strong>Clinical Note:</strong> Choose the signal and threshold on development recordings and verify event timing on separate recordings.

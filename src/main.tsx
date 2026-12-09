@@ -1,6 +1,7 @@
 // src/main.tsx
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import { MotionConfig } from 'framer-motion';
 import { GameStateProvider } from './context/GameState';
 import App from './App';
 import './index.css';
@@ -13,8 +14,10 @@ if (!rootElement) {
 
 ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>
-    <GameStateProvider>
-      <App />
-    </GameStateProvider>
+    <MotionConfig reducedMotion="user">
+      <GameStateProvider>
+        <App />
+      </GameStateProvider>
+    </MotionConfig>
   </React.StrictMode>
 );

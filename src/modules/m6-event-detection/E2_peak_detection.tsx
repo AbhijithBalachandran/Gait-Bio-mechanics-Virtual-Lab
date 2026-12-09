@@ -30,7 +30,7 @@ function TheoryStep(): React.JSX.Element {
         <strong>Robustness:</strong> More robust than basic thresholding for noisy signals because it evaluates neighborhood context, not just absolute height.
       </p>
       <p>
-        <strong>Statistic:</strong> Evaluate peak detection against independent timestamps. Report missed, extra, and mistimed detections.
+        <strong>Measurement note:</strong> Evaluate peak detection against independent timestamps. Report missed, extra, and mistimed detections.
       </p>
     </div>
   );

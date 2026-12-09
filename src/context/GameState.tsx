@@ -13,22 +13,6 @@ import type { GaitInput } from '../engine/syntheticGait';
    Types
    ═══════════════════════════════════════════════════════ */
 
-export interface GaitDataPoint {
-  time: number;
-  value: number;
-}
-
-export interface GaitData {
-  strideLength: number;
-  cadence: number;
-  velocity: number;
-  stancePercent: number;
-  swingPercent: number;
-  hipAngles: GaitDataPoint[];
-  kneeAngles: GaitDataPoint[];
-  ankleAngles: GaitDataPoint[];
-}
-
 export interface GameState {
   xp: number;
   level: number;
@@ -41,7 +25,6 @@ export interface GameState {
   simulationInputs: Record<string, GaitInput>;
   missionBest: Record<string, number>;
   sensorPlacements: Record<string, string>;
-  myGaitData: GaitData | null;
 }
 
 export interface GameActions {
@@ -50,7 +33,6 @@ export interface GameActions {
   saveSimulationInput: (expId: string, input: GaitInput) => void;
   saveMissionBest: (missionId: string, score: number) => void;
   setSensorPlacement: (sensorId: string, location: string) => void;
-  setGaitData: (data: GaitData) => void;
   resetProgress: () => void;
 }
 
@@ -60,8 +42,9 @@ export type GameContextValue = GameState & GameActions & { hasLegacyProgress: bo
    Constants
    ═══════════════════════════════════════════════════════ */
 
+// Completing every experiment with full scores earns about 5,600 XP, so the top level is reachable.
 const LEVEL_THRESHOLDS: number[] = [
-  0, 500, 1200, 2200, 3500, 5000, 7000, 9500, 12500, 16000,
+  0, 300, 700, 1200, 1800, 2500, 3200, 3900, 4600, 5300,
 ];
 
 const LEVEL_TITLES: string[] = [
@@ -110,7 +93,6 @@ function getDefaultState(): GameState {
     simulationInputs: {},
     missionBest: {},
     sensorPlacements: {},
-    myGaitData: null,
   };
 }
 
@@ -122,8 +104,8 @@ function loadState(): GameState {
     const defaults = getDefaultState();
     return {
       xp: parsed.xp ?? defaults.xp,
-      level: parsed.level ?? defaults.level,
-      levelTitle: parsed.levelTitle ?? defaults.levelTitle,
+      level: computeLevel(parsed.xp ?? defaults.xp),
+      levelTitle: computeLevelTitle(computeLevel(parsed.xp ?? defaults.xp)),
       completedExperiments: parsed.completedExperiments ?? defaults.completedExperiments,
       earnedBadges: parsed.earnedBadges ?? defaults.earnedBadges,
       experimentScores: parsed.experimentScores ?? defaults.experimentScores,
@@ -132,7 +114,6 @@ function loadState(): GameState {
       simulationInputs: parsed.simulationInputs ?? defaults.simulationInputs,
       missionBest: parsed.missionBest ?? defaults.missionBest,
       sensorPlacements: parsed.sensorPlacements ?? defaults.sensorPlacements,
-      myGaitData: parsed.myGaitData ?? defaults.myGaitData,
     };
   } catch {
     return getDefaultState();
@@ -233,9 +214,6 @@ export function GameStateProvider({ children }: GameStateProviderProps): React.J
     }));
   }, []);
 
-  const setGaitData = useCallback((data: GaitData): void => {
-    setState((prev) => ({ ...prev, myGaitData: data }));
-  }, []);
 
   const resetProgress = useCallback((): void => {
     setState(getDefaultState());
@@ -249,7 +227,6 @@ export function GameStateProvider({ children }: GameStateProviderProps): React.J
     savePrediction,
     saveSimulationInput,
     setSensorPlacement,
-    setGaitData,
     resetProgress,
   };
 

@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import ExperimentShell, { StepConfig } from '../../components/ExperimentShell';
 import PredictionsStep, { PredictionQuestion } from '../../steps/PredictionsStep';
 import SummaryCard from '../../components/SummaryCard';
+import { adcCounts, fsrResistance, fsrVoltage } from '../../engine/fsrSimulator';
 import { Scatter } from 'react-chartjs-2';
 import { Chart as ChartJS, LinearScale, PointElement, LineElement, Tooltip, Legend } from 'chart.js';
 
@@ -27,10 +28,10 @@ function TheoryStep(): React.JSX.Element {
         </p>
       </div>
       <p>
-        <strong>Statistics:</strong> Use a measured calibration curve over the chosen force range. The 0–100 N slider is a simulation.
+        <strong>Measurement note:</strong> Convert readings to force with a calibration curve measured over the force range you need. The 0–100 N slider is a simulation. Units differ along the chain: force (N), resistance (Ω), voltage (V), ADC counts, and pressure (Pa) only when force is divided by a known contact area.
       </p>
       <p>
-        <strong>Clinical Note:</strong> Plantar pressure measurement is critical in diabetic foot care to prevent foot ulcers by identifying high-pressure areas.
+        <strong>Clinical note:</strong> Plantar pressure measurement is used in diabetic foot care to identify high-pressure regions and guide offloading. Calibrated pressure platforms or insoles are used for that purpose.
       </p>
     </div>
   );
@@ -69,12 +70,8 @@ const PREDICTIONS: PredictionQuestion[] = [
 /* ═══════════════════════════════════════════════════════
    Step 3: Interactive FSR
    ═══════════════════════════════════════════════════════ */
-function resistanceAt(force: number): number {
-  return Math.max(200, 500000 / (1 + 3 * force));
-}
-function voltageAt(force: number): number {
-  return 5 * 3300 / (3300 + resistanceAt(force));
-}
+const resistanceAt = (force: number) => fsrResistance(force);
+const voltageAt = (force: number) => fsrVoltage(force);
 
 function InteractiveFSR({ onComplete }: { onComplete: (score: number) => void }): React.JSX.Element {
   const [force, setForce] = useState(0);
@@ -95,7 +92,7 @@ function InteractiveFSR({ onComplete }: { onComplete: (score: number) => void })
       <label>Known force {force} N
         <input type="range" min={0} max={100} value={force} disabled={submitted} onChange={(event) => setForce(Number(event.target.value))} />
       </label>
-      <p>Resistance {(resistanceAt(force) / 1000).toFixed(2)} kΩ · Voltage {voltageAt(force).toFixed(3)} V</p>
+      <p>Resistance {(resistanceAt(force) / 1000).toFixed(2)} kΩ · Voltage {voltageAt(force).toFixed(3)} V · 10-bit ADC {adcCounts(voltageAt(force))} counts</p>
       <div className="lab-actions">
         <button className="btn-secondary" type="button" disabled={submitted || points.includes(force)} onClick={() => setCalibration([...calibration, force])}>Record calibration point</button>
         <button className="btn-secondary" type="button" disabled={submitted || !points.length} onClick={() => setCalibration([])}>Clear points</button>
@@ -146,7 +143,7 @@ export default function E1FsrPrinciples(): React.JSX.Element {
         <SummaryCard
           experimentTitle="FSR Principles"
           keyFormula="V_out = Vcc × R2 / (FSR + R2)"
-          keyConcept="An FSR is a non-linear sensor whose resistance decreases as applied force increases, making it ideal for detecting foot pressure."
+          keyConcept="An FSR’s resistance falls as force rises, so its divider voltage is non-linear in force. It is useful for detecting contact and relative loading; quantitative force needs calibration and is limited by hysteresis, drift, creep and temperature."
           moduleId="m5"
         />
       ),

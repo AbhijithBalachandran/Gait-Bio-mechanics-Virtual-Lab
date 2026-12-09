@@ -27,7 +27,7 @@ function TheoryStep(): React.JSX.Element {
         <strong>Common Causes:</strong> Osteoarthritis (hip/knee), acute trauma, plantar fasciitis (foot pain).
       </p>
       <p>
-        <strong>Statistic:</strong> The load and duration values below are fictional examples. A threshold alone cannot determine a cause.
+        <strong>Note:</strong> The load and duration values below are fictional examples. A threshold alone cannot determine a cause.
       </p>
       <p>
         <strong>Clinical Note:</strong> Pain location and cause require history, examination, and other evidence.
@@ -157,7 +157,7 @@ export default function E3AntalgicGait(): React.JSX.Element {
         <SummaryCard
           experimentTitle="Antalgic Gait Analysis"
           keyFormula="Avoidance = ↓ Stance Time + ↓ GRF"
-          keyConcept="An antalgic gait is a compensatory pattern designed to reduce time and force on a painful limb, leading to severe temporal and kinetic asymmetry."
+          keyConcept="An antalgic gait is a compensatory pattern designed to reduce time and force on a painful limb, producing marked temporal and kinetic asymmetry."
           moduleId="m7"
         />
       ),

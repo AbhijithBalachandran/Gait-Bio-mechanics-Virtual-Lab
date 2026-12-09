@@ -880,7 +880,8 @@ export function generateGaitData(input: GaitInput): GaitData {
 
     if (leftContact && (i === 0 || !signals.leftContact[i - 1])) events.leftIC.push(i);
     if (!leftContact && i > 0 && signals.leftContact[i - 1]) events.leftTO.push(i);
-    if (rightContact && (i === 0 || !signals.rightContact[i - 1])) events.rightIC.push(i);
+    // The recording starts at a left contact; the right foot is then already in stance, which is not a contact event.
+    if (rightContact && i > 0 && !signals.rightContact[i - 1]) events.rightIC.push(i);
     if (!rightContact && i > 0 && signals.rightContact[i - 1]) events.rightTO.push(i);
   }
 

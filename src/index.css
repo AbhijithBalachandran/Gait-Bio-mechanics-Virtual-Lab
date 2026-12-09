@@ -636,6 +636,12 @@ textarea::placeholder {
 
 @media (prefers-reduced-motion: reduce) {
   .studio-feedback.animate-fadeIn { animation: none; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 .studio-cue {
@@ -674,3 +680,18 @@ textarea::placeholder {
 
   .site-nav-link { min-height: 44px; padding-inline: 8px !important; }
 }
+
+/* Data-source label on every plot (simulated or measured) */
+.data-source {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+}
+.data-source-simulated { color: #c4b5fd; border: 1px solid #a78bfa66; background: #a78bfa14; }
+.data-source-measured { color: #86efac; border: 1px solid #4ade8066; background: #4ade8014; }

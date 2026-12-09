@@ -30,7 +30,7 @@ function TheoryStep(): React.JSX.Element {
         The best threshold depends on the sensor, calibration, noise, and the timing tolerance.
       </p>
       <p>
-        <strong>Statistic:</strong> For this exercise, the model supplies initial-contact and toe-off timestamps independently of sensor amplitude.
+        <strong>Measurement note:</strong> For this exercise, the model supplies initial-contact and toe-off timestamps independently of sensor amplitude.
       </p>
       <p><strong>Clinical Note:</strong> Validate real sensor timing against an independent reference before using it for measurement.</p>
     </div>

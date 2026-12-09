@@ -8,7 +8,7 @@ import DownloadButton from './DownloadButton';
 import TrialTimeline from './TrialTimeline';
 
 const SETTINGS = {
-  speed: { label: 'Walking speed', base: 1.2, example: 1.8, min: .6, max: 2.4, step: .1, unit: 'm/s' },
+  speed: { label: 'Walking speed', base: 1.2, example: 1.8, min: .6, max: 2.0, step: .1, unit: 'm/s' },
   noise: { label: 'Sensor noise', base: .15, example: .8, min: 0, max: 1, step: .05, unit: 'relative units' },
   support: { label: 'External support', base: 0, example: 40, min: 0, max: 70, step: 5, unit: '% of body weight' },
 };

@@ -427,7 +427,20 @@ function FillIn({ question, onAnswer }: FIProps): React.JSX.Element {
    Quiz Engine Main
    ═══════════════════════════════════════════════════════ */
 
-function QuizEngine({ questions, onComplete, mode = 'quiz' }: QuizEngineProps): React.JSX.Element {
+/** Shuffle answer options so a retry cannot be passed from memorised positions. Numeric scales keep their order. */
+function shuffleOptions(question: QuizQuestion): QuizQuestion {
+  if (question.type !== 'mc' || question.options.every((option) => Number.isFinite(Number(option)))) return question;
+  const order = question.options.map((_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return { ...question, options: order.map((i) => question.options[i]), correctIndex: order.indexOf(question.correctIndex) };
+}
+
+function QuizEngine({ questions: sourceQuestions, onComplete, mode = 'quiz' }: QuizEngineProps): React.JSX.Element {
+  // Shuffle once per attempt; parents often rebuild their question arrays on every render.
+  const [questions] = useState(() => sourceQuestions.map(shuffleOptions));
   const { expId } = useParams();
   const { savePrediction } = useGameState();
   const [currentIdx, setCurrentIdx] = useState<number>(0);

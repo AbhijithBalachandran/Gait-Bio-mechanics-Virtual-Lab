@@ -6,7 +6,7 @@ import TrialTimeline from './TrialTimeline';
 import { useTrialPlayback } from '../../hooks/useTrialPlayback';
 import { labReport } from '../../engine/labReport';
 import {
-  DEFAULT_DETECTOR, MISSION_CASES, MISSION_TOLERANCE_MS, SENSOR_LABELS, createMissionTrial, evaluateDetector,
+  DEFAULT_DETECTOR, MISSION_CASES, MISSION_TOLERANCE_MS, SENSOR_LABELS, createMissionTrial, defaultThreshold, evaluateDetector,
   formatMissionCode, verticalUnit, type DetectorSettings, type MissionCase, type Sensor,
 } from '../../engine/labMissions';
 
@@ -33,7 +33,10 @@ export default function DetectorMission({ kind, seed, workbench = false, onCompl
   const result = useMemo(() => evaluateDetector(trial, settings), [trial, settings]);
   const { gait } = trial;
   const playback = useTrialPlayback(gait.nSamples - 1, gait.sampleRate);
-  const score = Math.round(result.f1 * 100);
+  const score = result.score;
+  const signalLow = Math.min(...trial.signal);
+  const signalHigh = Math.max(...trial.signal);
+  const thresholdStep = settings.sensor === 'pressure' ? .01 : .5;
   const code = formatMissionCode(kind, seed);
   const unit = verticalUnit(settings.sensor);
   const locked = stage !== 'practice';
@@ -52,7 +55,7 @@ export default function DetectorMission({ kind, seed, workbench = false, onCompl
   function changeSensor(sensor: Sensor) {
     setReviewed(false);
     setSettings((previous) => ({
-      ...previous, sensor, threshold: sensor === 'pressure' ? .24 : 13,
+      ...previous, sensor, threshold: defaultThreshold(sensor), hysteresis: 0,
     }));
   }
 
@@ -101,7 +104,10 @@ export default function DetectorMission({ kind, seed, workbench = false, onCompl
       ['Threshold', `${settings.threshold} ${unit}`],
       ['Trailing average', `${settings.smoothing} samples`],
       ['Minimum spacing', `${settings.spacingMs} ms`],
-      ['F1', `${score}%`],
+      ['Points (F1 × timing factor)', `${score}`],
+      ['F1 · precision · recall', `${Math.round(100 * result.f1)}% · ${result.precision === null ? '—' : Math.round(100 * result.precision) + '%'} · ${result.recall === null ? '—' : Math.round(100 * result.recall) + '%'}`],
+      ['Hysteresis', settings.method === 'crossing' ? `${settings.hysteresis} ${unit}` : 'Not used'],
+      ['Timing bias of matched events', result.biasMs === null ? 'Unavailable' : `${result.biasMs.toFixed(1)} ms`],
       ['Matched / missed / extra', `${result.tp} / ${result.fn} / ${result.fp}`],
       ['Mean absolute timing error of matched events', timingSummary],
       ['Matching window', `±${MISSION_TOLERANCE_MS} ms`],
@@ -117,7 +123,7 @@ export default function DetectorMission({ kind, seed, workbench = false, onCompl
           <h2 ref={headingRef} tabIndex={-1}>{workbench ? 'Build Your Wearable' : MISSION_CASES[kind].name}</h2>
           <p>{MISSION_CASES[kind].detail} Tune on practice, then test the same settings at a different speed.</p>
         </div>
-        {personalBest !== undefined && <p className="studio-best">Personal best <strong>{personalBest}% F1</strong></p>}
+        {personalBest !== undefined && <p className="studio-best">Personal best <strong>{personalBest} points</strong></p>}
       </div>
       <ol className="studio-sequence" aria-label="Mission stages">
         {(['practice', 'test', 'result'] as const).map((step, index) => (
@@ -139,10 +145,14 @@ export default function DetectorMission({ kind, seed, workbench = false, onCompl
           </select>
         </label>}
         <label>Threshold · {settings.threshold.toFixed(settings.sensor === 'pressure' ? 2 : 1)} {unit}
-          <input disabled={locked} type="range" min={settings.sensor === 'pressure' ? .05 : 8}
-            max={settings.sensor === 'pressure' ? 1.15 : 20} step={settings.sensor === 'pressure' ? .01 : .1} value={settings.threshold}
+          <input disabled={locked} type="range" min={Math.floor(signalLow / thresholdStep) * thresholdStep}
+            max={Math.ceil(signalHigh / thresholdStep) * thresholdStep} step={thresholdStep} value={settings.threshold}
             onChange={(event) => update('threshold', Number(event.target.value))} />
         </label>
+        {settings.method === 'crossing' && <label>Hysteresis · {settings.hysteresis.toFixed(settings.sensor === 'pressure' ? 2 : 1)} {unit}
+          <input disabled={locked} type="range" min={0} max={Math.max(thresholdStep, .5 * (signalHigh - signalLow))} step={thresholdStep}
+            value={settings.hysteresis} onChange={(event) => update('hysteresis', Number(event.target.value))} />
+        </label>}
         <label>Trailing average
           <select disabled={locked} value={settings.smoothing} onChange={(event) => update('smoothing', Number(event.target.value))}>
             <option value={1}>Off</option><option value={3}>3 samples</option><option value={5}>5 samples</option><option value={9}>9 samples</option>
@@ -175,9 +185,14 @@ export default function DetectorMission({ kind, seed, workbench = false, onCompl
         <section className="studio-feedback animate-fadeIn" aria-labelledby={feedbackTitle}>
           <h3 id={feedbackTitle}>{phase === 'practice' ? 'Practice feedback' : 'Transfer results'}</h3>
           <div className="studio-stats" role="status">
-            <strong>{score}% F1</strong><span>{result.tp} matched</span><span>{result.fn} missed</span><span>{result.fp} extra</span>
+            <strong>{score} points</strong><span>F1 {Math.round(100 * result.f1)}%</span><span>{result.tp} matched</span><span>{result.fn} missed</span><span>{result.fp} extra</span>
           </div>
-          <p>Matched timing error (mean absolute) · {timingSummary} · one-to-one matching within ±{MISSION_TOLERANCE_MS} ms.</p>
+          <p>
+            Precision {result.precision === null ? '—' : `${Math.round(100 * result.precision)}%`} · recall {result.recall === null ? '—' : `${Math.round(100 * result.recall)}%`} ·
+            {' '}mean absolute timing error {timingSummary} · bias {result.biasMs === null ? '—' : `${result.biasMs.toFixed(0)} ms (positive = late)`} ·
+            {' '}trailing-average delay {result.filterDelayMs.toFixed(0)} ms · one-to-one matching within ±{MISSION_TOLERANCE_MS} ms.
+          </p>
+          <p>Points = F1 × timing factor; the factor falls from 1 to 0.6 as the mean timing error grows to {MISSION_TOLERANCE_MS} ms.</p>
           {showAnnotations && (errors.length > 0
             ? <div className="lab-actions" aria-label="Review detector errors">{errors.map(({ kind, sample }) => (
               <button type="button" className="btn-secondary" key={`${kind}-${sample}`}

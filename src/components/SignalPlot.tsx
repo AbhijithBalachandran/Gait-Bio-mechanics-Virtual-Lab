@@ -26,6 +26,8 @@ export interface SignalChannel {
   color: string;
   visible: boolean;
   markersOnly?: boolean;
+  /** Draw with a dashed line so the channel can be told apart without colour. */
+  dashed?: boolean;
 }
 
 interface SignalPlotProps {
@@ -44,6 +46,8 @@ interface SignalPlotProps {
   showExport?: boolean;
   plotLabel?: string;
   onToggleChannel?: (channelId: string) => void;
+  /** Where the data came from; shown on every plot so simulated and measured data are never confused. */
+  source?: 'simulated' | 'measured';
 }
 
 /* ═══════════════════════════════════════════════════════
@@ -66,6 +70,7 @@ function SignalPlot({
   showExport = true,
   plotLabel = 'Signal plot',
   onToggleChannel,
+  source = 'simulated',
 }: SignalPlotProps): React.JSX.Element {
   const chartRef = useRef<ChartJS<'line'> | null>(null);
 
@@ -90,6 +95,7 @@ function SignalPlot({
         data: ch.data.slice(startIdx, endIdx),
         borderColor: ch.color,
         borderWidth: 1.5,
+        borderDash: ch.dashed ? [6, 4] : [],
         showLine: !ch.markersOnly,
         pointRadius: ch.markersOnly ? 4 : cursorSample === undefined
           ? 0
@@ -183,8 +189,10 @@ function SignalPlot({
         borderRadius: '12px',
         border: '1px solid var(--border)',
         padding: '16px',
+        position: 'relative',
       }}
     >
+      <span className={`data-source data-source-${source}`}>{source === 'simulated' ? 'Simulated data' : 'Measured data'}</span>
       {/* Channel toggles */}
       <div
         style={{

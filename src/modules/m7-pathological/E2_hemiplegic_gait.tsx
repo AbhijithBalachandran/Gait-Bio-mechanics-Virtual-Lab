@@ -1,7 +1,15 @@
 // src/modules/m7-pathological/E2_hemiplegic_gait.tsx
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import ExperimentShell, { StepConfig } from '../../components/ExperimentShell';
 import SummaryCard from '../../components/SummaryCard';
+import { generateGaitData, type Side } from '../../engine/syntheticGait';
+
+/** Mean stance time (s) from paired initial contacts and toe-offs of one foot. */
+function meanStance(contacts: number[], toeOffs: number[], sampleRate: number): number {
+  const durations = contacts.map((contact) => (toeOffs.find((toeOff) => toeOff > contact) ?? NaN) - contact)
+    .filter(Number.isFinite);
+  return durations.reduce((sum, value) => sum + value, 0) / durations.length / sampleRate;
+}
 
 /* ═══════════════════════════════════════════════════════
    Step 1: Theory
@@ -26,7 +34,7 @@ function TheoryStep(): React.JSX.Element {
         <p><em>Interpretation:</em> Report the quantity, formula, and side-specific values. A clinical cutoff depends on the measure and population.</p>
       </div>
       <p>
-        <strong>Statistic:</strong> The values in this exercise are a fictional teaching case.
+        <strong>Note:</strong> The values in this exercise are a fictional teaching case.
       </p>
       <p>
         <strong>Clinical Note:</strong> Track the underlying left and right measurements as well as any asymmetry index.
@@ -44,16 +52,25 @@ function HemiplegicLab({ onComplete }: { onComplete: (score: number) => void }):
   const [submitted, setSubmitted] = useState(false);
   const [score, setScore] = useState(0);
 
-  // Patient Data
-  const tStanceLeft = 0.85; // example left side
-  const tStanceRight = 0.50; // example right side
-  
+  // A simulated hemiparetic recording; the paretic side is chosen at random for each attempt.
+  const [paretic] = useState<Side>(() => Math.random() < .5 ? 'left' : 'right');
+  const { tStanceLeft, tStanceRight } = useMemo(() => {
+    const data = generateGaitData({
+      height_cm: 170, weight_kg: 72, sex: 'other', age: 64, distance_m: 15, pathology: 'hemiplegic',
+      severity: 'severe', affectedSide: paretic, noise: .1, seed: 811,
+    });
+    const { events, sampleRate } = data;
+    return {
+      tStanceLeft: Math.round(meanStance(events.leftIC, events.leftTO, sampleRate) * 100) / 100,
+      tStanceRight: Math.round(meanStance(events.rightIC, events.rightTO, sampleRate) * 100) / 100,
+    };
+  }, [paretic]);
+  const shorter = tStanceLeft < tStanceRight ? 'left' : 'right';
   const trueSI = Math.abs(tStanceLeft - tStanceRight) / (0.5 * (tStanceLeft + tStanceRight)) * 100;
-  // trueSI = |0.35| / (0.5 * 1.35) * 100 = 0.35 / 0.675 * 100 = 51.85%
 
   const handleSubmit = () => {
     let s = 0;
-    if (affectedSide === 'right') s += 50;
+    if (affectedSide === shorter) s += 50;
     const numericSI = parseFloat(userSI);
     if (!isNaN(numericSI) && Math.abs(numericSI - trueSI) < 5) {
       s += 50;
@@ -66,7 +83,7 @@ function HemiplegicLab({ onComplete }: { onComplete: (score: number) => void }):
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
       <h2>Symmetry Index Calculation</h2>
-      <p>In this simulated post-stroke example, the recorded stance times are shown below. The system output the average ground stance time for each leg.</p>
+      <p>These mean stance times come from a simulated walk with a hemiparetic pattern. Each attempt may affect a different side.</p>
       
       <div className="lab-phone-row" style={{ padding: '20px', background: 'var(--bg2)', borderRadius: '12px', border: '1px solid var(--border)', display: 'flex', justifyContent: 'space-around' }}>
         <div style={{ textAlign: 'center' }}>
@@ -126,10 +143,10 @@ function HemiplegicLab({ onComplete }: { onComplete: (score: number) => void }):
       {submitted && (
         <div style={{ padding: '16px', background: score === 100 ? '#52e5a020' : '#ff525220', borderRadius: '8px' }}>
           <strong>Score: {score}%</strong><br/>
-          {affectedSide === 'right' ? '✅ The right side has shorter measured stance.' : '❌ The right side has shorter measured stance.'}<br/>
+          {affectedSide === shorter ? '✅' : '❌'} The {shorter} side has the shorter stance. In hemiparesis this is usually the paretic side, which is loaded for less time.<br/>
           {Math.abs(parseFloat(userSI) - trueSI) < 5 ? 
             `✅ SI roughly ${trueSI.toFixed(1)}%. This quantifies the difference in this case.` :
-            `❌ The correct SI is ${trueSI.toFixed(1)}%. Formula: |0.85 - 0.50| / (0.5 * 1.35) * 100.`}
+            `❌ The correct SI is ${trueSI.toFixed(1)}%. Formula: |${tStanceLeft.toFixed(2)} − ${tStanceRight.toFixed(2)}| / (0.5 × ${(tStanceLeft + tStanceRight).toFixed(2)}) × 100.`}
         </div>
       )}
 

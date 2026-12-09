@@ -14,7 +14,7 @@ function UnloadingDesign({ onComplete }: { onComplete: (score: number) => void }
   return (
     <div className="lab-stack">
       <h2>Design six simulator settings</h2>
-      <p>This fictional planning exercise concerns the percentage of body weight borne. The rules below define the exercise, with no patient outcomes calculated.</p>
+      <p>This is a planning puzzle about the percentage of body weight the legs bear. The rules below are set by the exercise to practise reading and applying constraints; they are not a clinical protocol, and real progressions are set by the clinical team for each person.</p>
       <ul>{rules.map((rule) => <li key={rule.label}>{rule.label}</li>)}</ul>
       {settings.map((value, index) => (
         <label key={index}>Setting {index + 1} · {value}% body weight borne
@@ -37,7 +37,7 @@ export default function E2AntigravityRehab() {
       <h2>External support during walking</h2>
       <p>A body-weight support system applies an upward force. The setting does not determine peak joint load or recovery. Actual rehabilitation decisions depend on the individual, the task, and the clinical plan.</p>
     </div> },
-    { id: 'lab', name: 'Setting Design', xpReward: 100, minScore: 100, render: (score) => <UnloadingDesign onComplete={score} /> },
+    { id: 'lab', name: 'Setting Design', xpReward: 100, minScore: 75, render: (score) => <UnloadingDesign onComplete={score} /> },
     { id: 'summary', name: 'Summary', xpReward: 50, component: <SummaryCard
       experimentTitle="Anti-Gravity Rehabilitation" keyFormula="Percent body weight borne = 100 − percent unloaded"
       keyConcept="Specify whether a number refers to weight borne or weight unloaded. A device setting does not determine peak force or patient recovery."

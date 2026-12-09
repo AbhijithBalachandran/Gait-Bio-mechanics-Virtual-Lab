@@ -120,7 +120,7 @@ export default function Studio() {
             onClick={() => setSelectedCase(kind)}>
             <strong>{MISSION_CASES[kind].name}</strong>
             <span>{MISSION_CASES[kind].detail}</span>
-            <span>{missionBest[kind] === undefined ? 'Start mission' : `${medal(missionBest[kind])} · ${missionBest[kind]}% F1`}</span>
+            <span>{missionBest[kind] === undefined ? 'Start mission' : `${medal(missionBest[kind])} · ${missionBest[kind]} points`}</span>
           </button>)}
         </div>
         <DetectorMission key={selectedCase} kind={selectedCase} seed={caseSeed} workbench={selectedCase === 'mixed'}

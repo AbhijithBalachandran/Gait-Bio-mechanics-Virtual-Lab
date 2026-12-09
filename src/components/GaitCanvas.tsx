@@ -27,35 +27,37 @@ interface Joint {
    Forward Kinematics
    ═══════════════════════════════════════════════════════ */
 
+/**
+ * Sagittal stick-figure leg from the recorded joint angles (degrees, flexion and dorsiflexion positive).
+ * The foot is drawn at its pitch (toes up positive), so it lies flat when the pitch is zero.
+ */
 function computeJoints(
   hipAngleDeg: number,
   kneeAngleDeg: number,
-  ankleAngleDeg: number,
+  footPitchDeg: number,
   hipX: number,
   hipY: number,
   thighLen: number,
   shankLen: number,
   footLen: number
-): { knee: Joint; ankle: Joint; toe: Joint } {
+): { knee: Joint; ankle: Joint; toe: Joint; heel: Joint } {
   const hipRad = (hipAngleDeg * Math.PI) / 180;
-  const kneeRad = (kneeAngleDeg * Math.PI) / 180;
-  const ankleRad = (ankleAngleDeg * Math.PI) / 180;
+  const shankRad = hipRad - (kneeAngleDeg * Math.PI) / 180;
+  const footRad = (footPitchDeg * Math.PI) / 180;
 
   const kneeX = hipX + thighLen * Math.sin(hipRad);
   const kneeY = hipY + thighLen * Math.cos(hipRad);
-
-  const absKnee = hipRad - kneeRad;
-  const ankleX = kneeX + shankLen * Math.sin(absKnee);
-  const ankleY = kneeY + shankLen * Math.cos(absKnee);
-
-  const absFoot = absKnee + ankleRad;
-  const toeX = ankleX + footLen * Math.sin(absFoot + Math.PI / 4);
-  const toeY = ankleY + footLen * Math.cos(absFoot + Math.PI / 4);
-
+  const ankleX = kneeX + shankLen * Math.sin(shankRad);
+  const ankleY = kneeY + shankLen * Math.cos(shankRad);
+  // Canvas y points down, so a toes-up pitch moves the toe upward.
+  const along = { x: Math.cos(footRad), y: -Math.sin(footRad) };
+  const down = { x: Math.sin(footRad), y: Math.cos(footRad) };
+  const ankleHeight = footLen * 0.25;
   return {
     knee: { x: kneeX, y: kneeY },
     ankle: { x: ankleX, y: ankleY },
-    toe: { x: toeX, y: toeY },
+    toe: { x: ankleX + footLen * 0.75 * along.x + ankleHeight * down.x, y: ankleY + footLen * 0.75 * along.y + ankleHeight * down.y },
+    heel: { x: ankleX - footLen * 0.25 * along.x + ankleHeight * down.x, y: ankleY - footLen * 0.25 * along.y + ankleHeight * down.y },
   };
 }
 
@@ -76,7 +78,9 @@ function GaitCanvas({
   const sampleRef = useRef<number>(0);
   const lastPhaseRef = useRef<GaitPhase>(GaitPhase.HeelStrike);
 
-  const [isPlaying, setIsPlaying] = useState<boolean>(true);
+  // Respect the system reduced-motion setting: start paused, and let the learner press play.
+  const [isPlaying, setIsPlaying] = useState(() =>
+    typeof window === 'undefined' || !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1.0);
   const [currentPhase, setCurrentPhase] = useState<GaitPhase>(GaitPhase.HeelStrike);
 
@@ -146,7 +150,15 @@ function GaitCanvas({
       const headR = 14;
 
       const hipX = w / 2;
-      const hipY = groundY - thighLen - shankLen + 4;
+      // True joint angles. The left foot uses the recorded foot pitch; the right foot uses hip − knee + ankle.
+      const leftFoot = signals.footAngle?.[idx] ?? hip - knee + ankle;
+      const rightFoot = signals.hipAngleRight[idx] - signals.kneeAngleRight[idx] + signals.ankleAngleRight[idx];
+      const relativeLeft = computeJoints(hip, knee, leftFoot, 0, 0, thighLen, shankLen, footLen);
+      const relativeRight = computeJoints(signals.hipAngleRight[idx], signals.kneeAngleRight[idx], rightFoot, 0, 0, thighLen, shankLen, footLen);
+      const lowest = (leg: typeof relativeLeft) => Math.max(leg.heel.y, leg.toe.y);
+      const supporting = [signals.leftContact[idx] ? lowest(relativeLeft) : -Infinity, signals.rightContact[idx] ? lowest(relativeRight) : -Infinity];
+      // Place the hip so the supporting foot rests on the ground.
+      const hipY = groundY - Math.max(...supporting, Math.min(lowest(relativeLeft), lowest(relativeRight)));
 
       // Head
       const headY = hipY - torsoLen - headR;
@@ -181,11 +193,11 @@ function GaitCanvas({
       ctx.stroke();
 
       // Left leg
-      const leftLeg = computeJoints(hip * 0.8, knee * 0.5, ankle * 0.5, hipX - 8, hipY, thighLen, shankLen, footLen);
+      const leftLeg = computeJoints(hip, knee, leftFoot, hipX - 8, hipY, thighLen, shankLen, footLen);
       drawLeg(ctx, hipX - 8, hipY, leftLeg, phaseColor);
 
       // Right leg (opposite phase)
-      const rightLeg = computeJoints(signals.hipAngleRight[idx] * .8, signals.kneeAngleRight[idx] * .5, signals.ankleAngleRight[idx] * .5, hipX + 8, hipY, thighLen, shankLen, footLen);
+      const rightLeg = computeJoints(signals.hipAngleRight[idx], signals.kneeAngleRight[idx], rightFoot, hipX + 8, hipY, thighLen, shankLen, footLen);
       drawLeg(ctx, hipX + 8, hipY, rightLeg, phaseColor);
 
       // Time / sample info
@@ -277,7 +289,7 @@ function drawLeg(
   ctx: CanvasRenderingContext2D,
   hipX: number,
   hipY: number,
-  joints: { knee: Joint; ankle: Joint; toe: Joint },
+  joints: { knee: Joint; ankle: Joint; toe: Joint; heel: Joint },
   color: string
 ): void {
   const lineColor = '#8892b0';
@@ -297,10 +309,12 @@ function drawLeg(
   ctx.lineTo(joints.ankle.x, joints.ankle.y);
   ctx.stroke();
 
-  // Foot
+  // Foot: ankle to heel to toe
   ctx.beginPath();
   ctx.moveTo(joints.ankle.x, joints.ankle.y);
+  ctx.lineTo(joints.heel.x, joints.heel.y);
   ctx.lineTo(joints.toe.x, joints.toe.y);
+  ctx.closePath();
   ctx.stroke();
 
   // Joint circles

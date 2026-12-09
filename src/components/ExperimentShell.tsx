@@ -1,7 +1,7 @@
 // src/components/ExperimentShell.tsx
 import React, { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useGameState } from '../context/GameState';
 import { MODULES } from '../data/modules';
 import { getExperimentById } from '../data/experiments';
@@ -28,6 +28,9 @@ interface ExperimentShellProps {
 
 type StepStatus = 'locked' | 'current' | 'completed';
 
+/** Reading steps earn a small share of their XP; scored steps earn XP in proportion to the score. */
+const READING_XP_SHARE = 0.2;
+
 /* ═══════════════════════════════════════════════════════
    Hex Step Indicator
    ═══════════════════════════════════════════════════════ */
@@ -40,6 +43,7 @@ interface HexStepProps {
 }
 
 function HexStep({ index, name, status, onClick }: HexStepProps): React.JSX.Element {
+  const reduceMotion = useReducedMotion();
   const colors: Record<StepStatus, { bg: string; border: string; text: string }> = {
     locked: { bg: 'var(--bg2)', border: 'var(--border)', text: 'var(--text3)' },
     current: { bg: 'rgba(79, 140, 255, 0.15)', border: 'var(--accent)', text: 'var(--accent)' },
@@ -98,7 +102,7 @@ function HexStep({ index, name, status, onClick }: HexStepProps): React.JSX.Elem
       </span>
 
       {/* Pulse ring for current */}
-      {status === 'current' && (
+      {status === 'current' && !reduceMotion && (
         <motion.div
           animate={{ scale: [1, 1.3, 1], opacity: [0.5, 0, 0.5] }}
           transition={{ duration: 2, repeat: Infinity }}
@@ -158,7 +162,8 @@ function ExperimentShell({ moduleId, expId, steps }: ExperimentShellProps): Reac
   const minScore = step.minScore ?? 0;
   const earnedXP = steps.reduce((total, entry) => {
     if (!done.has(entry.id)) return total;
-    return total + Math.round(entry.xpReward * (experimentScores[expId]?.[entry.id] ?? 100) / 100);
+    const score = experimentScores[expId]?.[entry.id];
+    return total + Math.round(entry.xpReward * (score === undefined ? READING_XP_SHARE : score / 100));
   }, 0);
 
   function selectStep(index: number): void {
@@ -179,7 +184,7 @@ function ExperimentShell({ moduleId, expId, steps }: ExperimentShellProps): Reac
   }
 
   function continueStep(): void {
-    if (!stepDone && !step.render) recordStep(expId, step.id, null, step.xpReward, lastStep, exp?.badgeId);
+    if (!stepDone && !step.render) recordStep(expId, step.id, null, Math.round(step.xpReward * READING_XP_SHARE), lastStep, exp?.badgeId);
     if (lastStep) navigate(`/module/${moduleId}`);
     else selectStep(currentStep + 1);
   }

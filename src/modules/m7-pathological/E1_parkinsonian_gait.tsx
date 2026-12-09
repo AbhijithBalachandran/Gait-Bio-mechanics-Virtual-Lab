@@ -6,12 +6,12 @@ import SummaryCard from '../../components/SummaryCard';
 import { generateGaitData } from '../../engine/syntheticGait';
 
 const QUESTIONS: QuizQuestion[] = [
-  { type: 'mc', id: 'pd-step', question: 'Which simulated example has shorter steps in this comparison?',
-    options: ['Reference', 'Parkinsonian-pattern example', 'Both are the same'], correctIndex: 1,
-    explanation: 'The teaching model uses a smaller step-length parameter in this example.', hint: 'Compare the two step-length values.' },
-  { type: 'mc', id: 'pd-amplitude', question: 'Which describes the angular velocity shown for the Parkinsonian-pattern example?',
-    options: ['Reduced range relative to the reference', 'Identical at all times', 'Shows arm swing directly'], correctIndex: 0,
-    explanation: 'The model reduces angular velocity amplitude. Both signals come from the simulated foot.', hint: 'Compare vertical ranges on the plot.' },
+  { type: 'mc', id: 'pd-step', question: 'Which change is typical of Parkinsonian gait and visible in the step lengths shown?',
+    options: ['Shorter steps', 'Longer steps', 'No change in step length'], correctIndex: 0,
+    explanation: 'Hypokinesia, reduced movement amplitude, shortens steps. Cadence often stays similar or rises slightly, so walking speed falls.', hint: 'Compare the two step-length values.' },
+  { type: 'mc', id: 'pd-amplitude', question: 'Why is the foot angular velocity range smaller in the Parkinsonian-pattern example?',
+    options: ['Smaller joint excursions, flatter foot contact and reduced push-off mean less foot rotation', 'The sensor is less sensitive', 'The foot sensor measures arm swing'], correctIndex: 0,
+    explanation: 'The foot rotates less when steps are short, the heel strike is flatter and push-off is weaker, so its angular velocity range shrinks. Arm swing needs a sensor on the arm.', hint: 'Think about how far the foot rotates in each stride.' },
   { type: 'mc', id: 'pd-interpret', question: 'What conclusion is supported by these two synthetic traces?',
     options: ['Either waveform can establish a clinical diagnosis', 'The difference demonstrates assumptions built into the teaching model', 'The device has known diagnostic accuracy'], correctIndex: 1,
     explanation: 'An illustrative simulator shows its own assumptions. Diagnosis and hardware validation require independent evidence.', hint: 'Consider where the traces come from.' },

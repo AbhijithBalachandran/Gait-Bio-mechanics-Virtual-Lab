@@ -13,7 +13,6 @@ import {
 import { generateGaitData, getGaitParameters, type GaitInput, type GaitData } from '../engine/syntheticGait';
 import { createGaitCsv } from '../engine/gaitCsv';
 import { saveLabFile } from '../engine/labFile';
-import { useGameState } from '../context/GameState';
 
 ChartJS.register(LineElement, PointElement, LinearScale, CategoryScale, Filler);
 
@@ -28,7 +27,7 @@ interface HumanModelProps {
   initialInput?: GaitInput;
 }
 
-type DropZone = 'LEFT_FOOT' | 'LEFT_SHANK' | 'LEFT_THIGH' | 'R_HEEL' | 'R_TOE';
+type DropZone = 'LEFT_FOOT' | 'LEFT_SHANK' | 'LEFT_THIGH' | 'L_HEEL' | 'L_TOE';
 
 interface SensorChip {
   id: string;
@@ -42,24 +41,25 @@ const SENSORS: SensorChip[] = [
   { id: 'imu-foot', label: 'Foot IMU', type: 'IMU', color: '#4f8cff', validZone: 'LEFT_FOOT' },
   { id: 'imu-shank', label: 'Shank IMU', type: 'IMU', color: '#4f8cff', validZone: 'LEFT_SHANK' },
   { id: 'imu-thigh', label: 'Thigh IMU', type: 'IMU', color: '#4f8cff', validZone: 'LEFT_THIGH' },
-  { id: 'fsr-heel', label: 'Heel FSR', type: 'FSR', color: '#ffa940', validZone: 'R_HEEL' },
-  { id: 'fsr-toe', label: 'Toe FSR', type: 'FSR', color: '#ffa940', validZone: 'R_TOE' },
+  { id: 'fsr-heel', label: 'Heel FSR', type: 'FSR', color: '#ffa940', validZone: 'L_HEEL' },
+  { id: 'fsr-toe', label: 'Toe FSR', type: 'FSR', color: '#ffa940', validZone: 'L_TOE' },
 ];
 
 const DROP_ZONES: { id: DropZone; label: string; x: number; y: number }[] = [
-  { id: 'LEFT_FOOT', label: 'Left Ankle', x: 120, y: 380 },
+  { id: 'LEFT_FOOT', label: 'Left foot (top)', x: 120, y: 370 },
   { id: 'LEFT_SHANK', label: 'Left Shin', x: 120, y: 310 },
   { id: 'LEFT_THIGH', label: 'Left Thigh', x: 120, y: 230 },
-  { id: 'R_HEEL', label: 'Right Heel', x: 200, y: 400 },
-  { id: 'R_TOE', label: 'Right Toe', x: 220, y: 420 },
+  // Insole sensors sit under the same (left) foot as the IMUs, matching the simulated signals.
+  { id: 'L_HEEL', label: 'Left heel (insole)', x: 95, y: 405 },
+  { id: 'L_TOE', label: 'Left forefoot (insole)', x: 145, y: 420 },
 ];
 
 const ZONE_ERRORS: Record<DropZone, string> = {
-  LEFT_FOOT: 'This zone needs a Foot IMU for ankle kinematics',
+  LEFT_FOOT: 'This zone needs a Foot IMU for foot rotation and impacts',
   LEFT_SHANK: 'This zone needs a Shank IMU for shin rotation',
   LEFT_THIGH: 'This zone needs a Thigh IMU for thigh motion',
-  R_HEEL: 'This zone needs a Heel FSR for heel pressure',
-  R_TOE: 'This zone needs a Toe FSR for forefoot pressure',
+  L_HEEL: 'This zone needs a Heel FSR for heel loading',
+  L_TOE: 'This zone needs a Toe FSR for forefoot loading',
 };
 
 type PathologyOption = 'normal' | 'parkinsonian' | 'hemiplegic' | 'antalgic';
@@ -69,7 +69,6 @@ type PathologyOption = 'normal' | 'parkinsonian' | 'hemiplegic' | 'antalgic';
    ═══════════════════════════════════════════════════════ */
 
 function HumanModel({ requiredSensors, onDataGenerated, compact = false, initialInput }: HumanModelProps): React.JSX.Element {
-  const { setGaitData } = useGameState();
 
   // Form state
   const [name, setName] = useState<string>('');
@@ -168,16 +167,6 @@ function HumanModel({ requiredSensors, onDataGenerated, compact = false, initial
       try {
         const data = generateGaitData(input);
         setGeneratedData(data);
-        setGaitData({
-          strideLength: data.params.strideLength,
-          cadence: data.params.cadence,
-          velocity: data.params.speed,
-          stancePercent: data.params.stanceRatio * 100,
-          swingPercent: data.params.swingRatio * 100,
-          hipAngles: data.signals.hipAngle.slice(0, 200).map((value, i) => ({ time: i / data.sampleRate, value })),
-          kneeAngles: data.signals.kneeAngle.slice(0, 200).map((value, i) => ({ time: i / data.sampleRate, value })),
-          ankleAngles: data.signals.ankleAngle.slice(0, 200).map((value, i) => ({ time: i / data.sampleRate, value })),
-        });
         onDataGenerated?.(data);
       } catch (error) {
         setGenerationError(error instanceof Error ? error.message : 'The simulation could not be generated.');

@@ -365,8 +365,8 @@ GRF has three orthogonal components: vertical (largest, supports body weight), a
       id: 'materials', name: 'Materials', xpReward: 30,
       render: (reportScore) => (
         <MaterialsStep onComplete={reportScore} requiredPlacements={[
-          { sensorId: 'fsr-heel', zone: 'R_HEEL' },
-          { sensorId: 'fsr-toe', zone: 'R_TOE' },
+          { sensorId: 'fsr-heel', zone: 'L_HEEL' },
+          { sensorId: 'fsr-toe', zone: 'L_TOE' },
         ]} />
       ),
     },

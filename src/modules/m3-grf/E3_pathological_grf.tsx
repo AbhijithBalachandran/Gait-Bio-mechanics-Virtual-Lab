@@ -388,8 +388,8 @@ In the hemiparetic example the affected limb has a shorter stance, lower loading
       id: 'materials', name: 'Materials', xpReward: 30,
       render: (reportScore) => (
         <MaterialsStep onComplete={reportScore} requiredPlacements={[
-          { sensorId: 'fsr-heel', zone: 'R_HEEL' },
-          { sensorId: 'fsr-toe', zone: 'R_TOE' },
+          { sensorId: 'fsr-heel', zone: 'L_HEEL' },
+          { sensorId: 'fsr-toe', zone: 'L_TOE' },
         ]} />
       ),
     },

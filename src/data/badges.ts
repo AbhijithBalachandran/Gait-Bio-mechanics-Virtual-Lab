@@ -19,7 +19,7 @@ export const BADGES: BadgeConfig[] = [
   {
     id: 'phase-detective',
     name: 'Phase Detective',
-    description: 'Mastered stance and swing phase analysis with timing accuracy.',
+    description: 'Predicted how stance and swing timing change across walking speeds.',
     icon: '🔍',
     criteria: 'Complete experiment: Stance vs Swing',
   },
@@ -33,7 +33,7 @@ export const BADGES: BadgeConfig[] = [
   {
     id: 'joint-explorer',
     name: 'Joint Explorer',
-    description: 'Identified both knee flexion peaks within 5° of their actual positions.',
+    description: 'Located both knee flexion peaks in a recorded stride.',
     icon: '🦵',
     criteria: 'Complete experiment: Knee Joint — The Double Peak',
   },
@@ -68,7 +68,7 @@ export const BADGES: BadgeConfig[] = [
   {
     id: 'pressure-detective',
     name: 'Pressure Detective',
-    description: 'Mapped heel-to-toe pressure distribution accurately.',
+    description: 'Ordered the heel-to-toe loading sequence in a simulated stance.',
     icon: '🦶',
     criteria: 'Complete experiment: Heel–Toe Pressure',
   },
@@ -82,7 +82,7 @@ export const BADGES: BadgeConfig[] = [
   {
     id: 'clinical-detective',
     name: 'Clinical Detective',
-    description: 'Identified pathological gait patterns with clinical reasoning.',
+    description: 'Classified hidden gait recordings from calculated symmetry, variability and force measures.',
     icon: '🩺',
     criteria: 'Complete experiment: Mystery Gait Patterns',
   },
@@ -117,14 +117,14 @@ export const BADGES: BadgeConfig[] = [
   {
     id: 'dual-sensor-master',
     name: 'Dual Sensor Master',
-    description: 'Mastered the integration and complementary benefits of IMU and FSR sensors.',
+    description: 'Matched insole and inertial signals to the gait features each one captures.',
     icon: '🔗',
     criteria: 'Complete experiment: Combined Sensor Systems',
   },
   {
     id: 'algorithm-judge',
     name: 'Algorithm Judge',
-    description: 'Successfully matched gait event detection algorithms to their optimal scenarios.',
+    description: 'Chose the best-suited event detector for walking speed and gait pattern.',
     icon: '⚖️',
     criteria: 'Complete experiment: Algorithm Showdown',
   },

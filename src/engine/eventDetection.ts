@@ -1,5 +1,5 @@
 import { extremeIndex } from './gaitPhysics';
-import { generateGaitData } from './syntheticGait';
+import { generateGaitData, type Pathology } from './syntheticGait';
 
 export function thresholdCrossings(signal: readonly number[], threshold: number) {
   const rising: number[] = [];
@@ -94,9 +94,9 @@ export function matchEvents(reference: readonly number[], detected: readonly num
   };
 }
 
-export function detectorRecording(speed = 1.2, noise = .24, seed = 500, distance = 9) {
+export function detectorRecording(speed = 1.2, noise = .24, seed = 500, distance = 9, pathology: Pathology = 'normal') {
   const data = generateGaitData({
-    height_cm: 170, weight_kg: 70, sex: 'other', age: 25, distance_m: distance, speed_ms: speed, noise, seed,
+    height_cm: 170, weight_kg: 70, sex: 'other', age: 25, distance_m: distance, speed_ms: speed, noise, seed, pathology,
   });
   return {
     data,
@@ -131,9 +131,11 @@ export function comparisonDetections(data: ReturnType<typeof detectorRecording>[
     const radius = Math.round(.15 * data.sampleRate);
     return gyro[extremeIndex(gyro, Math.max(0, sample - radius), sample + 1, 'max')] >= 100;
   });
+  // Events at the first sample only reflect where the recording starts.
+  const afterStart = (events: number[]) => events.filter((sample) => sample > 0);
   return [
-    { id: 'threshold', label: 'Acceleration threshold', events: hysteresisCrossings(signal, 50, 25, minGap).rising },
-    { id: 'peak', label: 'Acceleration peaks', events: detectPeaks(signal, 50, minGap) },
-    { id: 'zero', label: 'Gyroscope zero crossings', events: zeroes },
+    { id: 'threshold', label: 'Acceleration threshold', events: afterStart(hysteresisCrossings(signal, 50, 25, minGap).rising) },
+    { id: 'peak', label: 'Acceleration peaks', events: afterStart(detectPeaks(signal, 50, minGap)) },
+    { id: 'zero', label: 'Gyroscope zero crossings', events: afterStart(zeroes) },
   ];
 }

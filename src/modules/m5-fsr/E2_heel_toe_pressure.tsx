@@ -17,10 +17,10 @@ function TheoryStep(): React.JSX.Element {
         <strong> Heel contact → lateral midfoot → metatarsal heads → hallux (big toe) push-off.</strong>
       </p>
       <p>
-        This medial-lateral-distal progression is called the <strong>Center of Pressure (CoP) trajectory</strong>.
+        This heel-to-lateral-midfoot-to-medial-forefoot path is called the <strong>Center of Pressure (CoP) trajectory</strong>.
       </p>
       <p>
-        <strong>Statistic:</strong> Plantar pressure depends on force and contact area, which vary across the foot and between people.
+        <strong>Measurement note:</strong> Plantar pressure depends on force and contact area, which vary across the foot and between people.
       </p>
       <p>
         <strong>Clinical Note:</strong> Abnormal CoP trajectory can indicate conditions like flatfoot (pes planus), high arch (pes cavus), or neurological dysfunction.
