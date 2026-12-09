@@ -85,7 +85,7 @@ function FusionPractice(): React.JSX.Element {
     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
       <div className="lab-phone-row" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
         <span style={{ fontSize: '0.75rem', color: 'var(--text2)', minWidth: '32px' }}>α:</span>
-        <input type="range" min={0.1} max={0.99} step={0.01} value={alpha}
+        <input type="range" aria-label="Gyroscope weight alpha" min={0.1} max={0.99} step={0.01} value={alpha}
           onChange={(e) => setAlpha(parseFloat(e.target.value))}
           style={{ flex: 1, accentColor: 'var(--teal)' }} />
         <span style={{ fontSize: '0.75rem', fontFamily: 'var(--mono)', color: 'var(--teal)', minWidth: '36px' }}>{alpha.toFixed(2)}</span>

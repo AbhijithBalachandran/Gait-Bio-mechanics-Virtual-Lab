@@ -99,7 +99,7 @@ function InteractiveFSR({ onComplete }: { onComplete: (score: number) => void })
       </div>
       <p>Recorded points: {points.map((point) => `${point} N → ${voltageAt(point).toFixed(3)} V`).join(', ') || 'none'}</p>
       <div style={{ height: 220 }}>
-        <Scatter data={{ datasets: [{ label: 'Calibration points', data: points.map((point) => ({ x: point, y: voltageAt(point) })), backgroundColor: '#52e5a0' }] }}
+        <Scatter aria-label="Calibration points: voltage against known force" data={{ datasets: [{ label: 'Calibration points', data: points.map((point) => ({ x: point, y: voltageAt(point) })), backgroundColor: '#52e5a0' }] }}
           options={{ maintainAspectRatio: false, scales: { x: { min: 0, max: 100, title: { display: true, text: 'Known force (N)' } }, y: { min: 0, max: 5, title: { display: true, text: 'Voltage (V)' } } } }} />
       </div>
       <p>Unknown load voltage {mysteryVoltage.toFixed(3)} V · Estimated force {estimate === null ? 'needs bracketing points' : `${estimate.toFixed(1)} N`}</p>

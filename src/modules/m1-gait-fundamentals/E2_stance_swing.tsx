@@ -88,7 +88,7 @@ function StanceSwingResults({ onComplete }: { onComplete?: (score: number) => vo
       {/* Speed slider */}
       <div className="lab-phone-row" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
         <label style={{ fontSize: '0.75rem', color: 'var(--text2)', fontWeight: 600 }}>Speed:</label>
-        <input type="range" min={0.5} max={MAX_WALK_SPEED} step={0.1} value={speed}
+        <input type="range" aria-label="Walking speed (m/s)" min={0.5} max={MAX_WALK_SPEED} step={0.1} value={speed}
           onChange={(e) => { setSpeed(Number(e.target.value)); setRevealed(false); setPrediction(''); }}
           style={{ flex: 1, accentColor: 'var(--accent)' }} />
         <span style={{
@@ -273,7 +273,7 @@ function StanceSwingPractice(): React.JSX.Element {
 
       <div className="lab-phone-row" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
         <label style={{ fontSize: '0.75rem', color: 'var(--text2)' }}>Adjust speed:</label>
-        <input type="range" min={0.5} max={MAX_WALK_SPEED} step={0.05} value={speed}
+        <input type="range" aria-label="Walking speed (m/s)" min={0.5} max={MAX_WALK_SPEED} step={0.05} value={speed}
           onChange={(e) => { setSpeed(Number(e.target.value)); setSubmitted(false); }}
           style={{ flex: 1, accentColor: 'var(--accent)' }} />
         <span style={{ fontSize: '0.875rem', fontFamily: 'var(--mono)', color: 'var(--accent)', minWidth: '60px' }}>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import SignalPlot from '../SignalPlot';
+import { symmetryMeasures } from '../../engine/analysis';
 import {
   loadDatasetIndex, loadRecording, measureRecording, type DatasetIndex, type MeasuredRecording,
 } from '../../engine/realGait';
@@ -19,6 +20,7 @@ function shuffle<T>(items: T[]): T[] {
 
 function MeasuresTable({ recording }: { recording: MeasuredRecording }) {
   const m = useMemo(() => measureRecording(recording), [recording]);
+  const symmetry = symmetryMeasures(m.stanceLeft, m.stanceRight);
   return (
     <div className="studio-table-scroll" tabIndex={0} aria-label="Measures from this recording">
       <table><tbody>
@@ -26,7 +28,8 @@ function MeasuresTable({ recording }: { recording: MeasuredRecording }) {
         <tr><th scope="row">Mean stride time</th><td>{m.strideTime.toFixed(3)} s · cadence {m.cadence.toFixed(0)} steps/min</td></tr>
         <tr><th scope="row">Stride-time CV</th><td>{m.strideCv.toFixed(1)}%</td></tr>
         <tr><th scope="row">Swing-time CV</th><td>{m.swingTimeCv.toFixed(1)}%</td></tr>
-        <tr><th scope="row">Stance time left / right</th><td>{m.stanceLeft.toFixed(3)} / {m.stanceRight.toFixed(3)} s · symmetry index {m.stanceSi.toFixed(1)}%</td></tr>
+        <tr><th scope="row">Stance time left / right</th><td>{m.stanceLeft.toFixed(3)} / {m.stanceRight.toFixed(3)} s</td></tr>
+        <tr><th scope="row">Stance symmetry</th><td>index {symmetry.index.toFixed(1)}% · ratio {symmetry.ratio.toFixed(3)} · log asymmetry {symmetry.logAsymmetry.toFixed(1)}</td></tr>
         <tr><th scope="row">Heel unloading → toe-off</th><td>{(m.heelOffToToeOff * 1000).toFixed(0)} ms (left foot)</td></tr>
       </tbody></table>
     </div>

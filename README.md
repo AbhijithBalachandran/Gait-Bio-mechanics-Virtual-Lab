@@ -47,7 +47,7 @@ Open **Missions** from the lab home page. Use standard keyboard navigation, mous
 - **Agreement & Reliability.** Compare a detector with the reference across ten simulated participants (Bland–Altman bias and limits of agreement) and between two sessions (ICC, SEM and minimal detectable change).
 - **Real Recordings.** Measured insole recordings from 8 older adults and 8 people with Parkinson's disease (PhysioNet, ODC-By 1.0). Explore stride-time and swing-time variability, stance symmetry and heel-unloading timing, or classify recordings with hidden labels.
 - **Your Data.** Load a CSV recording from your own sensor; it is read on the device only. Choose the time and signal columns, detect events and compute stride times. Plots of imported files are labelled *Measured data* unless the file is marked as simulated.
-- **Research Demo.** Inspect and export fictional trial records with answered, interrupted and timeout examples. This version sends no research data and has no student tracking. A real study needs institution-approved consent and storage plus an independently reviewed assessment bank.
+- **Research Mode.** Opt-in study mode for instructors running an approved study. A participant enters a study code and consents; the lab then records answers, attempts, scores and timings on the device only, randomly assigns the mission feedback view (score summary or annotated replay), and offers a 15-item pre/post concept test and the System Usability Scale. The participant saves a study file to hand in, or withdraws, which deletes the record. Nothing is sent anywhere. See `docs/research/` for the protocol and consent templates.
 
 ## Classroom practical on simulated gait signals
 
@@ -60,6 +60,13 @@ Open **Missions** from the lab home page. Use standard keyboard navigation, mous
 5. Submit the two plots, the comparison values with units, and a short explanation of what the simulation can teach about signal interpretation. Explain why a synthetic pattern alone cannot establish a patient diagnosis.
 
 The CSV includes the sample index, time in seconds, inertial and force channels, and joint angles. `left_contact` and `right_contact` are the simulator’s contact references, encoded as 0 or 1. `cycle_fraction` is the position in the left-foot stride on a 0–1 scale. FSR channels are relative responses. The simulator accepts recordings up to ten minutes.
+
+## Guides
+
+- `docs/teacher-guide.md` — learning outcomes, suggested sequences, classroom codes and report marking.
+- `CONTRIBUTING.md` — adding an experiment, required tests and the content citation rule.
+- `MODEL.md` and `DATA_DICTIONARY.md` — the simulation model and every exported column.
+- `docs/research/` — study protocol, consent templates, content-validity form and related-work notes.
 
 ## Validation
 

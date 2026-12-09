@@ -7,14 +7,14 @@ const shell = fileURLToPath(new URL('./support/AllStepsShell.tsx', import.meta.u
 const outDir = fileURLToPath(new URL('../node_modules/.tmp/tests/', import.meta.url));
 mkdirSync(outDir, { recursive: true });
 
-for (const entry of ['tests/virtual-lab.test.ts', 'tests/render.test.tsx']) {
+for (const entry of ['tests/virtual-lab.test.ts', 'tests/render.test.tsx', 'tests/a11y.test.tsx']) {
   const output = await build({
     configFile: false,
     logLevel: 'silent',
     esbuild: { jsx: 'automatic' },
     // Render tests replace the step-by-step shell with one that renders every step.
-    resolve: { alias: entry.endsWith('render.test.tsx') ? [{ find: /^.*components\/ExperimentShell$/, replacement: shell }] : [] },
-    build: { ssr: entry, write: false, minify: false },
+    resolve: { alias: entry.endsWith('.test.tsx') ? [{ find: /^.*components\/ExperimentShell$/, replacement: shell }] : [] },
+    build: { ssr: entry, target: 'node20', write: false, minify: false },
   });
   const testModule = output.output.find((chunk) => chunk.type === 'chunk');
   const file = `${outDir}${entry.split('/').pop().replace(/\.tsx?$/, '.mjs')}`;

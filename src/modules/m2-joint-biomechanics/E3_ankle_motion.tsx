@@ -25,6 +25,7 @@ const CONDITIONS: { id: AnkleCondition; label: string }[] = [
   { id: 'restricted-dorsiflexion', label: 'Stiff ankle (restricted dorsiflexion)' },
   { id: 'plantarflexor-weakness', label: 'Weak calf muscles (plantarflexor weakness)' },
   { id: 'foot-drop', label: 'Foot drop (dorsiflexor weakness)' },
+  { id: 'steppage', label: 'Steppage gait (foot drop with extra hip and knee lift)' },
 ];
 
 function ankleMeasures(data: GaitData) {
@@ -68,13 +69,15 @@ function AnkleResults({ onComplete }: { onComplete?: (score: number) => void }):
     { id: 'moment', label: 'Ankle moment (N·m/kg, plantarflexor positive)', data: gaitData.signals.ankleMoment, color: '#52e5a0', visible: true, dashed: true },
   ], [gaitData]);
 
-  const smallest = (key: 'dorsiflexion' | 'propulsion') =>
-    CONDITIONS.reduce((best, { id }) => measures[id][key] < measures[best][key] ? id : best, CONDITIONS[0].id);
-  const lowestSwing = CONDITIONS.reduce((best, { id }) => measures[id].swingMin < measures[best].swingMin ? id : best, CONDITIONS[0].id);
+  // Every condition within a small margin of the smallest value is accepted, so ties do not penalise the learner.
+  const smallest = (key: 'dorsiflexion' | 'propulsion' | 'swingMin', margin: number) => {
+    const best = Math.min(...CONDITIONS.map(({ id }) => measures[id][key]));
+    return CONDITIONS.filter(({ id }) => measures[id][key] <= best + margin).map(({ id }) => id as string);
+  };
   const questions = [
-    { id: 'dorsiflexion', text: 'Which condition has the smallest dorsiflexion peak in stance?', answer: smallest('dorsiflexion') },
-    { id: 'propulsion', text: 'Which condition produces the smallest propulsive (forward) force?', answer: smallest('propulsion') },
-    { id: 'swing', text: 'Which condition keeps the foot most plantarflexed in late swing, risking toe catch?', answer: lowestSwing },
+    { id: 'dorsiflexion', text: 'Which condition has the smallest dorsiflexion peak in stance?', accepted: smallest('dorsiflexion', 0.5) },
+    { id: 'propulsion', text: 'Which condition produces the smallest propulsive (forward) force?', accepted: smallest('propulsion', 2) },
+    { id: 'swing', text: 'Which condition keeps the foot most plantarflexed in late swing?', accepted: smallest('swingMin', 0.5) },
   ];
   const allRecorded = CONDITIONS.every(({ id }) => recorded.includes(id));
 
@@ -115,12 +118,12 @@ function AnkleResults({ onComplete }: { onComplete?: (score: number) => void }):
             <option value="">Choose</option>
             {CONDITIONS.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
           </select>
-          {submitted && <span> {answers[question.id] === question.answer ? '✅' : `❌ ${CONDITIONS.find((c) => c.id === question.answer)?.label}`}</span>}
+          {submitted && <span> {question.accepted.includes(answers[question.id]) ? '✅' : `❌ ${question.accepted.map((id) => CONDITIONS.find((c) => c.id === id)?.label).join(' or ')}`}</span>}
         </label>
       ))}
       {allRecorded && !submitted && <button type="button" className="btn-primary" disabled={questions.some((q) => !answers[q.id])} onClick={() => {
         setSubmitted(true);
-        onComplete?.(Math.round(100 * questions.filter((q) => answers[q.id] === q.answer).length / questions.length));
+        onComplete?.(Math.round(100 * questions.filter((q) => q.accepted.includes(answers[q.id])).length / questions.length));
       }}>Check answers</button>}
     </div>
   );
@@ -224,7 +227,7 @@ Joint power is the product of joint moment and angular velocity, so a joint angl
           { id: 'p1', title: 'Observe Push-Off', description: 'Watch the animation around toe-off. Notice the rapid ankle plantarflexion during push-off.', icon: '🦶' },
           { id: 'p2', title: 'Choose a condition', description: 'Switch between a typical ankle, a stiff ankle, weak calf muscles and foot drop.', icon: '🔧' },
           { id: 'p3', title: 'Compare angle with force', description: 'Compare the dorsiflexion peak, push-off plantarflexion, late-swing position and propulsive force.', icon: '⚡' },
-          { id: 'p4', title: 'Record all four', description: 'Record each condition, then use your table to answer three questions.', icon: '📝' },
+          { id: 'p4', title: 'Record all five', description: 'Record each of the five conditions, then use your table to answer three questions.', icon: '📝' },
         ]} />
       ),
     },

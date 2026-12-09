@@ -4,6 +4,8 @@ import { motion } from 'framer-motion';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useGameState } from '../context/GameState';
 import { getBadgeById } from '../data/badges';
+import { labReport } from '../engine/labReport';
+import { saveLabFile } from '../engine/labFile';
 
 /* ═══════════════════════════════════════════════════════
    Types
@@ -33,7 +35,7 @@ function SummaryCard({
   moduleId,
 }: SummaryCardProps): React.JSX.Element {
   const navigate = useNavigate();
-  const { earnedBadges, experimentScores, completedExperiments } = useGameState();
+  const { earnedBadges, experimentScores, completedExperiments, completedSteps, predictions } = useGameState();
   const { expId } = useParams();
   const scores = Object.values(experimentScores[expId ?? ''] ?? {});
   const score = scoreOverride ?? (scores.length ? Math.round(scores.reduce((sum, value) => sum + value, 0) / scores.length) : null);
@@ -219,6 +221,25 @@ function SummaryCard({
 
       {/* Actions */}
       <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+        <button className="btn-secondary" style={{ flex: 1 }} onClick={() => {
+          const id = expId ?? '';
+          const stepScores = experimentScores[id] ?? {};
+          const rows: [string, string][] = [
+            ['Experiment', experimentTitle],
+            ['Date', new Date().toLocaleString()],
+            ['Data', 'Simulated data from the KinetraxLearn gait model (see MODEL.md)'],
+            ['Overall score', scoreLabel],
+            ...(completedSteps[id] ?? []).map((step): [string, string] => [`Step: ${step}`, stepScores[step] === undefined ? 'Completed' : `${stepScores[step]}%`]),
+            ...Object.entries(predictions[id] ?? {}).map(([question, { answer, correct }]): [string, string] =>
+              [`Prediction ${question}`, `${answer} (${correct ? 'correct' : 'not correct'})`]),
+            ['Key formula', keyFormula],
+            ['Key concept', keyConcept],
+          ];
+          void saveLabFile(`kinetraxlearn-${id || 'experiment'}-report.html`,
+            labReport(`KinetraxLearn lab report · ${experimentTitle}`, 'Steps completed, scores and predictions recorded on this device.', rows, []), 'text/html');
+        }}>
+          📝 Save lab report
+        </button>
         <button className="btn-secondary" onClick={handleDownload} style={{ flex: 1 }}>
           📥 Download PNG
         </button>

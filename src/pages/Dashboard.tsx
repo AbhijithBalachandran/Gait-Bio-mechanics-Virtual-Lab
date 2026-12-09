@@ -417,7 +417,7 @@ function Dashboard(): React.JSX.Element {
           📈 Module Progress
         </h3>
         <div style={styles.chartContainer}>
-          <Bar data={moduleCompletionData} options={chartOptions} />
+          <Bar aria-label="Completion of each module" data={moduleCompletionData} options={chartOptions} />
         </div>
       </div>
 

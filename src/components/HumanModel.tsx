@@ -601,7 +601,7 @@ function HumanModel({ requiredSensors, onDataGenerated, compact = false, initial
                     {ch.label}
                   </div>
                   <div style={{ height: '60px', position: 'relative' }}>
-                    <Line data={makeSparkline(ch.data, ch.color, ch.label)} options={sparkOpts} />
+                    <Line aria-label={`${ch.label} preview`} data={makeSparkline(ch.data, ch.color, ch.label)} options={sparkOpts} />
                   </div>
                 </div>
               ))}

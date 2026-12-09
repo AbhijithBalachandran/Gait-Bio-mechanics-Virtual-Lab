@@ -145,3 +145,18 @@ export function sampleRateFromTime(time: readonly number[]): number | null {
   const sorted = [...steps].sort((x, y) => x - y);
   return 1 / sorted[Math.floor(sorted.length / 2)];
 }
+
+/* ═══════════════════════════════════════════════════════
+   Symmetry measures for a left and right value (for example stance or swing time)
+   ═══════════════════════════════════════════════════════ */
+
+export function symmetryMeasures(left: number, right: number) {
+  return {
+    /** |L − R| / mean × 100 (Robinson et al., 1987); 0 = symmetric. */
+    index: Math.abs(left - right) / (0.5 * (left + right)) * 100,
+    /** Larger ÷ smaller; 1 = symmetric. Independent of which side is larger. */
+    ratio: Math.max(left, right) / Math.min(left, right),
+    /** 100 × |ln(L / R)|: symmetric for swapped sides and additive across ratios; 0 = symmetric. */
+    logAsymmetry: 100 * Math.abs(Math.log(left / right)),
+  };
+}

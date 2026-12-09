@@ -2,6 +2,19 @@
 
 All notable changes to KinetraxLearn are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.2.0] — 2026-12-09
+
+### Added
+- Steppage gait as a fifth ankle condition (foot drop with extra hip and knee lift in swing); the ankle experiment accepts tied answers.
+- Stance symmetry ratio and log asymmetry beside the symmetry index for measured recordings.
+- Lab report export (HTML) from every experiment summary: steps, scores and predictions.
+- Automated accessibility tests (axe-core) for every page, experiment and Studio activity, run in CI.
+- Teacher guide (`docs/teacher-guide.md`) and contributor guide (`CONTRIBUTING.md`).
+
+### Fixed
+- Unlabelled charts, sliders and selects, and an invalid ARIA label on the mystery-gait progress indicator.
+- README described the old Research Demo; it now describes Research Mode.
+
 ## [2.1.0] — 2026-12-09
 
 Research infrastructure release.

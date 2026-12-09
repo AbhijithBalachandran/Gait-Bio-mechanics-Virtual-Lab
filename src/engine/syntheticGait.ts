@@ -38,7 +38,7 @@ export type Pathology = 'normal' | 'parkinsonian' | 'hemiplegic' | 'antalgic';
 export type Severity = 'mild' | 'moderate' | 'severe';
 export type Side = 'left' | 'right';
 /** Isolated ankle impairment applied to both limbs, for the ankle kinematics experiment. */
-export type AnkleCondition = 'normal' | 'restricted-dorsiflexion' | 'plantarflexor-weakness' | 'foot-drop';
+export type AnkleCondition = 'normal' | 'restricted-dorsiflexion' | 'plantarflexor-weakness' | 'foot-drop' | 'steppage';
 
 /** Measurement imperfections applied to the simulated inertial sensor. */
 export interface SensorModel {
@@ -623,6 +623,8 @@ export function generateGaitData(input: GaitInput): GaitData {
       case 'plantarflexor-weakness': return { ...limb, ankleDorsiflexionPeak: 16, anklePushOff: -5 };
       // Weak dorsiflexors: the foot is plantarflexed in swing and lands flat or toe-first.
       case 'foot-drop': return { ...limb, ankleSwing: -12, ankleContact: -10 };
+      // Steppage: the same foot drop, compensated by extra hip and knee flexion in swing to lift the toes clear.
+      case 'steppage': return { ...limb, ankleSwing: -12, ankleContact: -10, kneeSwing: limb.kneeSwing + 15, hipRange: limb.hipRange * 1.25 };
       default: return limb;
     }
   };
@@ -633,7 +635,7 @@ export function generateGaitData(input: GaitInput): GaitData {
     const load: LoadPattern = input.ankleCondition === 'plantarflexor-weakness'
       // At steady speed braking must shrink with propulsion, because the stride's net AP impulse is zero.
       ? { ...baseLoad, propulsion: baseLoad.propulsion * 0.5, braking: baseLoad.braking * 0.5, secondPeak: 1 + (baseLoad.secondPeak - 1) * 0.4 }
-      : input.ankleCondition === 'foot-drop' ? { ...baseLoad, heelLoadAtContact: 0.3 } : baseLoad;
+      : input.ankleCondition === 'foot-drop' || input.ankleCondition === 'steppage' ? { ...baseLoad, heelLoadAtContact: 0.3 } : baseLoad;
     const curves = limbCurves(limb);
     return {
       /** Joint-chain foot angle when the heel starts to rise (template coordinate 0.40). */

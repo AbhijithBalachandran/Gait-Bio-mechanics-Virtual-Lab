@@ -139,7 +139,7 @@ function SignalProcessingPractice(): React.JSX.Element {
       </div>
 
       <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
-        <select
+        <select aria-label="Filter type"
           value={filterType}
           onChange={(e) => setFilterType(e.target.value as FilterType)}
           style={{ padding: '6px 10px', borderRadius: '6px', background: 'var(--card)', border: '1px solid var(--border)', color: 'var(--text)', fontSize: '0.75rem' }}
@@ -147,7 +147,7 @@ function SignalProcessingPractice(): React.JSX.Element {
           <option value="butterworth">Butterworth</option>
           <option value="moving-average">Moving Average</option>
         </select>
-        <input type="range" min={1} max={49} step={1} value={cutoff}
+        <input type="range" aria-label="Filter cutoff or window" min={1} max={49} step={1} value={cutoff}
           onChange={(e) => setCutoff(parseInt(e.target.value))}
           style={{ flex: 1, accentColor: 'var(--teal)' }} />
         <span style={{ fontFamily: 'var(--mono)', fontSize: '0.75rem', color: 'var(--teal)', minWidth: '50px' }}>{cutoff} {filterType === 'moving-average' ? 'samples' : 'Hz'}</span>

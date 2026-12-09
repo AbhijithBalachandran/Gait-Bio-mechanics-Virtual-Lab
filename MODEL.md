@@ -76,7 +76,7 @@ Severity factor `s`: mild 0.5, moderate 1, severe 1.5. The affected side (hemipa
 | Loading | flatter vertical force, smaller braking and propulsion, heel load at contact 1 − 0.5·s | lower second peak and propulsion, limb load ×(1 − 0.1·s), heel load at contact 1 − 0.55·s | lower first peak, limb load ×(1 − 0.2·s) |
 | Stride CV default | 1.5 + 1.5·s % | 2 + 1.5·s % | 2% |
 
-**Isolated ankle conditions** (`ankleCondition`, both limbs, used in the ankle experiment): restricted dorsiflexion caps the terminal-stance dorsiflexion peak at 2°; plantarflexor weakness raises it to 16°, limits push-off plantarflexion to −5° and halves braking and propulsion (they must stay equal at steady speed); foot drop holds the ankle at −12° in swing and −10° at contact, with little heel load at contact.
+**Isolated ankle conditions** (`ankleCondition`, both limbs, used in the ankle experiment): restricted dorsiflexion caps the terminal-stance dorsiflexion peak at 2°; plantarflexor weakness raises it to 16°, limits push-off plantarflexion to −5° and halves braking and propulsion (they must stay equal at steady speed); foot drop holds the ankle at −12° in swing and −10° at contact, with little heel load at contact. Steppage adds the usual compensation for foot drop: knee swing flexion +15° and hip range ×1.25, so the toes clear the ground with a high-stepping swing (the hip-range factor also enlarges extension, a simplification).
 
 Typical outcomes (moderate, 170 cm): Parkinsonian cadence ≈ 125 steps/min and step ≈ 0.49 m; hemiparetic cadence ≈ 90 steps/min; antalgic stance-time symmetry index ≈ 30%.
 

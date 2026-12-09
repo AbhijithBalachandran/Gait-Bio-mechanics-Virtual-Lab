@@ -179,7 +179,7 @@ function CyclogramResults({ onComplete }: { onComplete?: (score: number) => void
       <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
         <label style={{ fontSize: '0.75rem', color: 'var(--text2)', fontWeight: 600 }}>
           Joint Pair:
-          <select value={jointPair} disabled={submitted} onChange={(e) => setJointPair(e.target.value as JointPair)}
+          <select aria-label="Joint pair" value={jointPair} disabled={submitted} onChange={(e) => setJointPair(e.target.value as JointPair)}
             style={{ marginLeft: '8px', background: 'var(--card)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: '6px', padding: '4px 8px' }}>
             <option value="hip-knee">Hip – Knee</option>
             <option value="knee-ankle">Knee – Ankle</option>
@@ -203,7 +203,7 @@ function CyclogramResults({ onComplete }: { onComplete?: (score: number) => void
         height: '320px', padding: '10px', borderRadius: '12px',
         background: 'var(--card)', border: '1px solid var(--border)',
       }}>
-        <Line data={chartData} options={chartOptions} />
+        <Line aria-label="Angle–angle diagram of the selected joint pair" data={chartData} options={chartOptions} />
       </div>
 
       {/* Shape classification */}
@@ -333,7 +333,7 @@ function CyclogramPractice(): React.JSX.Element {
             border: `1px solid ${pathology === p ? 'var(--accent)' : 'var(--border)'}`,
           }}>{p}</button>
         ))}
-        <select value={jointPair} onChange={(e) => setJointPair(e.target.value as JointPair)}
+        <select aria-label="Joint pair" value={jointPair} onChange={(e) => setJointPair(e.target.value as JointPair)}
           style={{ background: 'var(--card)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: '6px', padding: '4px 8px', fontSize: '0.6875rem' }}>
           <option value="hip-knee">Hip–Knee</option>
           <option value="knee-ankle">Knee–Ankle</option>
@@ -341,7 +341,7 @@ function CyclogramPractice(): React.JSX.Element {
         </select>
       </div>
       <div style={{ height: '260px', padding: '8px', borderRadius: '10px', background: 'var(--card)', border: '1px solid var(--border)' }}>
-        <Line data={chartData} options={chartOptions} />
+        <Line aria-label="Angle–angle diagram of the selected joint pair" data={chartData} options={chartOptions} />
       </div>
     </div>
   );

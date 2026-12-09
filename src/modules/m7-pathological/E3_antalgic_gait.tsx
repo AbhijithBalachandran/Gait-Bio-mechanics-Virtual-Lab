@@ -73,7 +73,7 @@ function AntalgicLab({ onComplete }: { onComplete: (score: number) => void }): R
 
       <div className="lab-phone-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
         <div style={{ height: '250px', background: 'var(--bg2)', padding: '16px', borderRadius: '8px' }}>
-          <Bar 
+          <Bar aria-label="Stance duration, left and right" 
             options={{ maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { title: { display: true, text: 'Stance Duration (ms)' } } } }}
             data={{
               labels: ['Left Leg', 'Right Leg'],
@@ -82,7 +82,7 @@ function AntalgicLab({ onComplete }: { onComplete: (score: number) => void }): R
           />
         </div>
         <div style={{ height: '250px', background: 'var(--bg2)', padding: '16px', borderRadius: '8px' }}>
-          <Bar 
+          <Bar aria-label="Peak ground reaction force, left and right" 
             options={{ maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { title: { display: true, text: 'Peak GRF (% BW)' } } } }}
             data={{
               labels: ['Left Leg', 'Right Leg'],

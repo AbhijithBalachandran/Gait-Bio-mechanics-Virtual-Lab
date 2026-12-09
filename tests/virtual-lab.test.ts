@@ -26,7 +26,7 @@ import { readFileSync } from 'node:fs';
 import { exportProgress, getDefaultState, parseSavedState } from '../src/context/progress';
 import {
   applyClockError, blandAltman, crossCorrelationLag, intraclassCorrelation, minimalDetectableChange, parseCsv, sampleRateFromTime,
-  standardErrorOfMeasurement,
+  standardErrorOfMeasurement, symmetryMeasures,
 } from '../src/engine/analysis';
 
 const subject: GaitInput = { height_cm: 170, weight_kg: 70, sex: 'male', age: 25, distance_m: 20, seed: 42, noise: 0 };
@@ -626,4 +626,17 @@ test('random arm allocation is balanced and SUS is scored by the standard rule',
   assert.throws(() => susScore([1, 2, 3]), RangeError);
   assert.equal(new Set(CONCEPT_TEST.map((item) => item.id)).size, CONCEPT_TEST.length);
   assert(CONCEPT_TEST.every((item) => item.correctIndex >= 0 && item.correctIndex < item.options.length));
+});
+
+test('symmetry measures agree on symmetric steps and do not depend on side order', () => {
+  const symmetric = symmetryMeasures(0.6, 0.6);
+  assert.deepEqual([symmetric.index, symmetric.ratio, symmetric.logAsymmetry], [0, 1, 0]);
+  const a = symmetryMeasures(0.7, 0.5);
+  const b = symmetryMeasures(0.5, 0.7);
+  assert.equal(a.index, b.index);
+  assert.equal(a.ratio, 1.4);
+  assert(Math.abs(a.logAsymmetry - b.logAsymmetry) < 1e-12 && Math.abs(a.logAsymmetry - 100 * Math.log(1.4)) < 1e-9);
+  const steppage = generateGaitData({ ...subject, ankleCondition: 'steppage', strideCv: 0 });
+  const footDrop = generateGaitData({ ...subject, ankleCondition: 'foot-drop', strideCv: 0 });
+  assert(Math.max(...steppage.signals.kneeAngle) > Math.max(...footDrop.signals.kneeAngle) + 10, 'steppage lifts the knee higher');
 });

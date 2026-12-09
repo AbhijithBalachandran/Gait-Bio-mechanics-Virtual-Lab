@@ -128,7 +128,7 @@ function MysteryLab({ onComplete }: { onComplete: (score: number) => void }): Re
     <div className="lab-stack">
       <div className="lab-phone-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <h2>Case file {round_ + 1} of {cases.length}</h2>
-        <span aria-label={`Completed cases: ${scores.length}`}>
+        <span role="img" aria-label={`Completed cases: ${scores.length} of ${cases.length}`}>
           {cases.map((_, i) => <span key={i} aria-hidden="true">{i < scores.length ? (scores[i] >= 75 ? '● ' : '○ ') : i === round_ ? '◉ ' : '· '}</span>)}
         </span>
       </div>
