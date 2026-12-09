@@ -74,7 +74,7 @@ function DoubleSupportPractice(): React.JSX.Element {
   return (
     <div className="lab-stack">
       <label>Model speed {speed.toFixed(1)} m/s
-        <input type="range" min={.5} max={3.5} step={.1} value={speed} onChange={(event) => setSpeed(Number(event.target.value))} />
+        <input type="range" min={.5} max={2} step={.1} value={speed} onChange={(event) => setSpeed(Number(event.target.value))} />
       </label>
       <p>Double support occupies {(100 * doubleSupport / count).toFixed(1)}% of this simulated cycle.</p>
       <GaitCanvas gaitData={data} />

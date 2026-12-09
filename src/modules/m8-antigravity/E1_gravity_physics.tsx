@@ -108,8 +108,8 @@ export default function E1GravityPhysics() {
     { id: 'theory', name: 'Theory', xpReward: 50, component: <div className="prose">
       <h2>Gravity and walking</h2>
       <p>Walking works like an inverted pendulum: the body vaults over the stance leg. Gravity has to supply the centripetal acceleration v²/L that keeps the body on that arc, so walking needs v²/L &lt; g.</p>
-      <p>The Froude number Fr = v² / (g·L) compares the two. People change from walking to running near Fr ≈ 0.5 on Earth and, in reduced-gravity experiments, at roughly the same Froude number in lower gravity. Animals of different sizes moving at the same Froude number move in dynamically similar ways.</p>
-      <p>This lab’s walking model uses dynamic similarity in low gravity: the same Froude number gives the same step length and a slower cadence. Real low-gravity walking also changes stance timing and muscle activity, which a full simulation would be needed to predict.</p>
+      <p>The Froude number Fr = v² / (g·L) compares the two. People change from walking to running near Fr ≈ 0.5 on Earth, and in simulated reduced gravity the transition happened at slower speeds but about the same Froude number (Kram, Domingo and Ferris, 1997). Animals of different sizes moving at the same Froude number move in broadly similar ways (Alexander, 1989).</p>
+      <p>This lab’s walking model uses dynamic similarity in low gravity: the same Froude number gives the same step length and a slower cadence. That is only an approximation. In simulated low gravity, people walked with nearly the same duty factor at equal Froude numbers, but their stride lengths relative to leg length differed by up to 67% (Donelan and Kram, 1997). Predicting low-gravity walking in detail needs measurements or a musculoskeletal simulation.</p>
     </div> },
     { id: 'predictions', name: 'Predictions', xpReward: 50, render: (score) => <PredictionsStep questions={PREDICTIONS} onComplete={score} /> },
     { id: 'interactive', name: 'Planetary Simulator', xpReward: 100, minScore: 60, render: (score) => <GravityLab onComplete={score} /> },

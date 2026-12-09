@@ -258,7 +258,7 @@ function HipMotionPractice(): React.JSX.Element {
   // Random speed changes
   useEffect(() => {
     const timer = setInterval(() => {
-      setSpeed(1.0 + ((Date.now() % 1000) / 1000) * 1.5);
+      setSpeed(1.0 + ((Date.now() % 1000) / 1000) * 1.0);
     }, 8000);
     return () => clearInterval(timer);
   }, []);

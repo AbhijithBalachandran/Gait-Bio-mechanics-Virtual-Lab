@@ -50,7 +50,7 @@ const PLACEMENT_COLORS: Record<PlacementLabel, string> = {
 };
 
 const PLACEMENT_DESCRIPTIONS: Record<PlacementLabel, string> = {
-  Foot: 'Sharp impact transients, strongest modeled impact transient',
+  Foot: 'Sharp impact transients, the largest of the three placements',
   Shank: 'Smoother envelope, shows tibial rotation, reduced noise floor',
   Thigh: 'Smoothest signal, attenuated amplitude, dominated by hip kinematics',
 };
@@ -271,10 +271,10 @@ function ShankThighPredictions({ onComplete }: { onComplete?: (score: number) =>
   const questions: QuizQuestion[] = [
     {
       type: 'mc', id: 'stimu-pred-1',
-      question: 'Which placement has the largest modeled impact transient?',
+      question: 'Which placement usually records the largest initial-contact transient?',
       options: ['Foot', 'Shank', 'Thigh', 'All equal'],
       correctIndex: 0,
-      explanation: 'The simulator gives the foot the largest impact transient. The transient is part of the modeled signal.',
+      explanation: 'The impact is largest at the foot and is attenuated as it travels up through the ankle, knee, soft tissue and muscle, so a thigh sensor sees only a small, smoothed transient.',
       hint: 'Think about which body segment has the most direct contact with impact forces.',
     },
     {
@@ -287,7 +287,7 @@ function ShankThighPredictions({ onComplete }: { onComplete?: (score: number) =>
     },
     {
       type: 'mc', id: 'stimu-pred-3',
-      question: 'Which modeled sensor is mounted directly on the segment that contacts the ground?',
+      question: 'Which sensor is mounted directly on the segment that contacts the ground?',
       options: ['Foot', 'Shank', 'Thigh', 'All same'],
       correctIndex: 0,
       explanation: 'The foot sensor is mounted directly on the segment making contact. Event-detection performance depends on the setup and reference.',
@@ -316,9 +316,9 @@ function E3ShankThighIMU(): React.JSX.Element {
 
 The foot IMU sits closest to the ground contact events. It captures sharp, high-frequency transients — the sudden spike of heel impact, the rapid rotation of swing, the quiet flatness of stance. The model applies the largest impact transient at the foot.
 
-The shank and thigh rotate differently through the gait cycle. This model uses separate segment orientations and illustrative impact attenuation. Its IMU signal is smoother, with less impact transient energy but better reflection of tibial rotation and shank kinematics during stance. Placement changes which motion and impact features are available.
+The shank and thigh rotate differently through the gait cycle. A shank sensor sees a smaller, smoother impact than the foot, because the ankle and soft tissue absorb part of it, but it tracks tibial rotation well; the shank gyroscope is widely used for event detection. Placement changes which motion and impact features are available.
 
-The thigh has the smallest impact transient in these recordings. A thigh sensor estimates thigh motion. Estimating relative hip motion also requires information about the pelvis.`}
+The thigh sensor sees the smallest impact transient, since the knee, muscle and soft tissue attenuate it further. A thigh sensor estimates thigh motion; relative hip motion also requires the pelvis orientation.`}
 
         />
       ),
@@ -339,8 +339,8 @@ The thigh has the smallest impact transient in these recordings. A thigh sensor 
       component: (
         <ProtocolStep steps={[
           { id: 'p1', title: 'Three Anonymous Signals', description: 'You will see three AccZ signals labeled Signal A, B, and C. The placement identities are hidden — your job is to match them to Foot, Shank, or Thigh based on signal characteristics.', icon: '🔍' },
-          { id: 'p2', title: 'Identify the Noisiest', description: 'Look for the largest impact transient, which belongs to the modeled foot sensor.', icon: '🦶' },
-          { id: 'p3', title: 'Identify the Smoothest', description: 'The modeled thigh has the smallest initial-contact transient.', icon: '🦵' },
+          { id: 'p2', title: 'Identify the Noisiest', description: 'Look for the largest impact transient: the foot sensor is closest to the ground contact.', icon: '🦶' },
+          { id: 'p3', title: 'Identify the Smoothest', description: 'The thigh sensor has the smallest, most attenuated initial-contact transient.', icon: '🦵' },
           { id: 'p4', title: 'Assign Labels by Clicking', description: 'Click a placement label button (Foot/Shank/Thigh) to select it, then click the signal column to assign it. Once all 3 are assigned, submit your matching.', icon: '🎯' },
         ]} />
       ),
@@ -361,9 +361,9 @@ The thigh has the smallest impact transient in these recordings. A thigh sensor 
       id: 'reflection', name: 'Reflection', xpReward: 20,
       component: (
         <ReflectionStep questions={[
-          { id: 'r1', predictionKey: 'stimu-pred-1', question: 'Largest modeled impact transient?', actualValue: 'Foot', unit: '', explanation: 'The model uses the greatest initial-contact transient amplitude for the foot sensor.' },
+          { id: 'r1', predictionKey: 'stimu-pred-1', question: 'Largest impact transient?', actualValue: 'Foot', unit: '', explanation: 'Impact transients are largest at the foot and attenuated by joints and soft tissue on the way up the leg.' },
           { id: 'r2', predictionKey: 'stimu-pred-2', question: 'Which joint connects the thigh to the pelvis?', actualValue: 'Hip', unit: '', explanation: 'Estimating hip joint angle requires the thigh orientation relative to the pelvis.' },
-          { id: 'r3', predictionKey: 'stimu-pred-3', question: 'Segment directly making contact?', actualValue: 'Foot', unit: '', explanation: 'The modeled foot has the largest impact transient. Real sensor placement depends on the signal feature, task, and validation.' },
+          { id: 'r3', predictionKey: 'stimu-pred-3', question: 'Segment directly making contact?', actualValue: 'Foot', unit: '', explanation: 'The foot sensor rides on the segment that touches the ground, so contact and push-off events show most directly in its signal.' },
         ]} />
       ),
     },
@@ -372,7 +372,7 @@ The thigh has the smallest impact transient in these recordings. A thigh sensor 
       component: (
         <SummaryStep
           experimentTitle="IMU Placement Comparison — Foot vs Shank vs Thigh"
-          keyFormula="Modeled impact transient · Foot > shank > thigh"
+          keyFormula="Impact transient size · foot > shank > thigh"
           keyConcept="Sensor placement changes the motion and impact features measured. A joint angle describes relative orientation between two segments."
           moduleId="m4"
           expId="shank-thigh-imu"

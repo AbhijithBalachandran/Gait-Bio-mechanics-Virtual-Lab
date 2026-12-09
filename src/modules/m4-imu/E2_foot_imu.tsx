@@ -106,18 +106,18 @@ function FootIMUPredictions({ onComplete }: { onComplete?: (score: number) => vo
   const questions: QuizQuestion[] = [
     {
       type: 'mc', id: 'fimu-pred-1',
-      question: 'During which gait phase does AccZ spike highest on a foot-mounted IMU?',
-      options: ['Heel Strike', 'Mid Stance', 'Toe Off', 'Swing'],
+      question: 'At which gait event does a foot-mounted accelerometer usually show its largest spike?',
+      options: ['Initial contact', 'Mid-stance', 'Toe-off', 'Mid-swing'],
       correctIndex: 0,
-      explanation: 'This simulation produces a vertical acceleration transient near initial contact.',
+      explanation: 'At initial contact the downward velocity of the heel is stopped within a few milliseconds, a large brief deceleration. Toe-off and swing also produce sizeable accelerations, which detectors must reject.',
       hint: 'Think about the moment of maximum impact force — when does the foot first contact the ground?',
     },
     {
       type: 'mc', id: 'fimu-pred-2',
-      question: 'Which signal measures rotation about the modeled sagittal axis?',
+      question: 'Which signal measures sagittal-plane rotation of the foot?',
       options: ['AccZ', 'AccX', 'GyroY', 'Vertical GRF'],
       correctIndex: 2,
-      explanation: 'GyroY represents angular velocity about the sensor’s modeled sagittal rotation axis.',
+      explanation: 'GyroY measures angular velocity about the mediolateral axis, which is the axis of rotation for sagittal-plane (flexion–extension) motion when the sensor is aligned with the foot.',
       hint: 'Choose an angular velocity channel.',
     },
     {
@@ -125,7 +125,7 @@ function FootIMUPredictions({ onComplete }: { onComplete?: (score: number) => vo
       question: 'During mid-stance, the foot IMU signal is approximately?',
       options: ['At maximum amplitude', 'Near-static / minimal motion', 'Oscillating rapidly', 'Zero in all axes'],
       correctIndex: 1,
-      explanation: 'Around foot-flat, the model shows a quieter interval with low angular velocity and AccZ near the gravity baseline.',
+      explanation: 'With the foot flat on the ground it is stationary: angular velocity is near zero and the accelerometer reads about +1 g. Foot-mounted navigation systems use these still intervals as zero-velocity updates.',
       hint: 'The foot is not moving during this phase — it\'s weight-bearing.',
     },
   ];
@@ -147,7 +147,7 @@ function E2FootIMU(): React.JSX.Element {
       component: (
         <ContextStep
           title="IMU Signals at the Foot"
-          body={`The modeled foot accelerometer shows a brief transient near initial contact. Around foot-flat, the signal is quieter and includes the projection of gravity. Foot rotation during swing produces larger angular velocity in the modeled sagittal gyroscope channel. Peak amplitude and event timing depend on speed, sensor orientation, and the model or measurement setup.`}
+          body={`A foot accelerometer shows a sharp transient at initial contact, when the heel is stopped abruptly, and another burst around toe-off as the foot is pushed off and accelerated into swing. In foot flat the foot is still, so the gyroscope reads near zero and the accelerometer reads about +1 g. During swing the foot rotates quickly, giving the largest angular velocity of the stride (several hundred °/s at mid-swing). Peak sizes grow with walking speed and depend on how the sensor is mounted.`}
 
         />
       ),
@@ -184,9 +184,9 @@ function E2FootIMU(): React.JSX.Element {
       id: 'reflection', name: 'Reflection', xpReward: 20,
       component: (
         <ReflectionStep questions={[
-          { id: 'r1', predictionKey: 'fimu-pred-1', question: 'AccZ spikes highest during?', actualValue: 'Heel Strike', unit: '', explanation: 'The modeled vertical acceleration transient is an example of a feature near initial contact.' },
-          { id: 'r2', predictionKey: 'fimu-pred-2', question: 'Which channel measures sagittal angular velocity?', actualValue: 'GyroY', unit: '', explanation: 'This gyroscope channel measures angular velocity in degrees per second.' },
-          { id: 'r3', predictionKey: 'fimu-pred-3', question: 'Signal during mid-stance?', actualValue: 'Near-static', unit: '', explanation: 'Near foot-flat, the modeled angular velocity is small and AccZ is near the gravity baseline.' },
+          { id: 'r1', predictionKey: 'fimu-pred-1', question: 'AccZ spikes highest during?', actualValue: 'Initial contact', unit: '', explanation: 'The heel is decelerated abruptly at initial contact, producing the largest brief spike.' },
+          { id: 'r2', predictionKey: 'fimu-pred-2', question: 'Which channel measures sagittal angular velocity?', actualValue: 'GyroY', unit: '', explanation: 'GyroY measures angular velocity (°/s) about the mediolateral axis, the axis of sagittal rotation.' },
+          { id: 'r3', predictionKey: 'fimu-pred-3', question: 'Signal during mid-stance?', actualValue: 'Near-static', unit: '', explanation: 'In foot flat the foot is still, so angular velocity is near zero and AccZ reads about +1 g.' },
         ]} />
       ),
     },

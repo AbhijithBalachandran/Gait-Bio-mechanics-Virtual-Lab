@@ -242,7 +242,7 @@ function StanceSwingPractice(): React.JSX.Element {
 
   // New target each round
   React.useEffect(() => {
-    const targets = [58, 62, 56, 60, 63];
+    const targets = [59, 61.5, 58.5, 60.5, 62];
     setTargetStance(targets[(round - 1) % targets.length]);
     setSubmitted(false);
     setSpeed(1.2);
@@ -287,16 +287,16 @@ function StanceSwingPractice(): React.JSX.Element {
       {submitted && (
         <div style={{
           padding: '12px', borderRadius: '8px', textAlign: 'center',
-          background: Math.abs(actualStance - targetStance) <= 3 ? '#52e5a015' : '#ff525215',
-          border: `1px solid ${Math.abs(actualStance - targetStance) <= 3 ? '#52e5a040' : '#ff525240'}`,
+          background: Math.abs(actualStance - targetStance) <= 1 ? '#52e5a015' : '#ff525215',
+          border: `1px solid ${Math.abs(actualStance - targetStance) <= 1 ? '#52e5a040' : '#ff525240'}`,
         }}>
           <span style={{
             fontSize: '0.875rem', fontWeight: 600,
-            color: Math.abs(actualStance - targetStance) <= 3 ? 'var(--teal)' : 'var(--red)',
+            color: Math.abs(actualStance - targetStance) <= 1 ? 'var(--teal)' : 'var(--red)',
           }}>
             Actual stance: {actualStance.toFixed(1)}% (Target: {targetStance}%) —
             Error: ±{Math.abs(actualStance - targetStance).toFixed(1)}%
-            {Math.abs(actualStance - targetStance) <= 3 ? ' ✓' : ' ✗'}
+            {Math.abs(actualStance - targetStance) <= 1 ? ' ✓' : ' ✗'}
           </span>
         </div>
       )}
@@ -364,7 +364,7 @@ function E2StanceSwing(): React.JSX.Element {
           title="Stance vs Swing Timing"
           body={`The stance phase is the weight-bearing period when the foot contacts the ground, providing body weight support and propulsive force. It consists of loading response, mid-stance, terminal stance, and pre-swing. The swing phase advances the limb forward through the air, consisting of initial, mid, and terminal swing.
 
-The stance-to-swing ratio is speed-dependent. Stance is about 60% of the cycle at 1.2 m/s and falls by roughly 0.5–0.7 percentage points for every 0.1 m/s faster. Double support shrinks as stance shortens. Most adults change to running near a Froude number of 0.5 (about 2 m/s for a 0.9 m leg), where double support would vanish; this lab models walking only.
+The stance-to-swing ratio is speed-dependent. Stance is about 60% of the cycle at 1.2 m/s and falls by about 0.3 percentage points for every 0.1 m/s faster (Hebenstreit et al., 2015), so the change across normal walking speeds is only a few percentage points. Double support shrinks as stance shortens. Most adults change to running near a Froude number of 0.5 (about 2 m/s for a 0.9 m leg), where double support would vanish; this lab models walking only.
 
 Comparing left and right contact times describes the pattern. Interpreting the cause requires other measurements and context.`}
         />
@@ -434,7 +434,7 @@ Comparing left and right contact times describes the pattern. Interpreting the c
               question: 'Effect of speed on stance%',
               actualValue: 'Decreases',
               unit: '',
-              explanation: 'In this model stance falls by about 0.65 percentage points per 0.1 m/s, close to reported values. Faster walking shortens contact relative to the stride.',
+              explanation: 'Measured stance falls by about 0.3 percentage points per 0.1 m/s (Hebenstreit et al., 2015), and the model follows that slope. Faster walking shortens contact relative to the stride.',
             },
             {
               id: 'ss-ref-2',
@@ -463,7 +463,7 @@ Comparing left and right contact times describes the pattern. Interpreting the c
       component: (
         <SummaryStep
           experimentTitle="Stance vs Swing Timing"
-          keyFormula="Stance ≈ 60% at 1.2 m/s, about 0.5–0.7 percentage points less per 0.1 m/s faster · walk–run transition near Fr = v²/(gL) ≈ 0.5"
+          keyFormula="Stance ≈ 60% at 1.2 m/s, about 0.3 percentage points less per 0.1 m/s faster · walk–run transition near Fr = v²/(gL) ≈ 0.5"
           keyConcept="Stance and double support shrink as walking speed rises. A shortened stance on one limb can indicate pain avoidance; prolonged stance and double support can indicate weakness or impaired balance."
           moduleId="m1"
           expId="stance-swing"

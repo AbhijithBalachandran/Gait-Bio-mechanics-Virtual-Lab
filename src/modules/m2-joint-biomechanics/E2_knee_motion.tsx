@@ -257,7 +257,7 @@ function KneePractice(): React.JSX.Element {
 
   useEffect(() => {
     const timer = setInterval(() => {
-      setSpeed(1.0 + ((Date.now() % 1000) / 1000) * 1.4);
+      setSpeed(1.0 + ((Date.now() % 1000) / 1000) * 1.0);
     }, 10000);
     return () => clearInterval(timer);
   }, []);

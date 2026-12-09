@@ -216,18 +216,18 @@ function AnklePredictions({ onComplete }: { onComplete?: (score: number) => void
   const questions: QuizQuestion[] = [
     {
       type: 'fillin', id: 'ank-pred-1',
-      question: 'What is the approximate plantarflexion magnitude in the baseline teaching trace?',
+      question: 'What is the approximate peak ankle plantarflexion around toe-off in normal walking?',
       correctAnswer: 18, tolerance: 10, unit: '°',
-      formula: 'The baseline teaching trace reaches about 18° of plantarflexion near toe-off',
+      formula: 'Peak plantarflexion is about 15–20° just after toe-off',
       hint: 'The ankle actively pushes off the ground just before toe-off.',
     },
     {
       type: 'mc', id: 'ank-pred-2',
-      question: 'If the angle scale increases in this exercise, which quantity changes?',
-      options: ['Ankle angle excursion', 'Body mass', 'Walking speed input', 'Sampling rate'],
+      question: 'A stiff ankle with restricted dorsiflexion mainly changes which part of the ankle curve?',
+      options: ['The dorsiflexion peak in terminal stance', 'Knee flexion in swing only', 'Body mass', 'Sampling rate'],
       correctIndex: 0,
-      explanation: 'The scale multiplies the ankle angles. The speed and force trace are held fixed.',
-      hint: 'The slider multiplies the displayed angle.',
+      explanation: 'Dorsiflexion peaks (about 10°) in terminal stance as the shank rotates forward over the planted foot. Restricted dorsiflexion limits that forward rotation, often causing early heel rise or a shorter step.',
+      hint: 'When does the shank tilt furthest forward over the planted foot?',
     },
     {
       type: 'mc', id: 'ank-pred-3',
@@ -296,7 +296,7 @@ Joint power is the product of joint moment and angular velocity, so a joint angl
       component: (
         <ReflectionStep questions={[
           { id: 'ank-ref-1', predictionKey: 'ank-pred-1', question: 'Peak plantarflexion', actualValue: '~18', unit: '°', explanation: 'The baseline trace reaches its minimum near late stance. Negative values denote plantarflexion.' },
-          { id: 'ank-ref-2', predictionKey: 'ank-pred-2', question: 'Quantity changed by the scale', actualValue: 'Angle excursion', unit: '', explanation: 'The control isolates angle excursion and does not change the model speed or force trace.' },
+          { id: 'ank-ref-2', predictionKey: 'ank-pred-2', question: 'Effect of restricted dorsiflexion', actualValue: 'Terminal-stance dorsiflexion peak', unit: '', explanation: 'Restricted dorsiflexion caps the terminal-stance peak, limiting forward rotation of the shank over the foot.' },
           { id: 'ank-ref-3', predictionKey: 'ank-pred-3', question: 'What else is needed to calculate joint power?', actualValue: 'Joint moment', unit: '', explanation: 'Angle alone gives neither joint moment nor power.' },
         ]} />
       ),
