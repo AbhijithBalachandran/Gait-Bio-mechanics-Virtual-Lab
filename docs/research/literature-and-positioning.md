@@ -8,9 +8,7 @@ This is a scoping summary, not a systematic review. A systematic search (for exa
 |---|---|---|
 | BodyWorks (Martay, Martay and Carpes, 2021) | Free, low-bandwidth interactive online tools for physiology, motor control and biomechanics teaching, in three languages | Closest educational tool; covers movement and muscle topics broadly rather than the wearable-sensor workflow. No learning-outcome evaluation reported in the paper. |
 | OpenSim (Seth et al., 2018) | Research-grade musculoskeletal modelling and simulation, with tutorials | Scientific benchmark; KinetraxLearn uses it offline for validation (virtual IMU) rather than competing with it. |
-| Stanford *Biomechanics of Movement* teaching resources | Course materials and simulations | Lecture-oriented resources. |
-| UVic interactive learning laboratories in undergraduate biomechanics | Interactive laboratories built on complex models | Laboratory-style teaching of biomechanics models. |
-| Virtual Labs (India) | Structured virtual practicals across engineering subjects | Benchmark for practical structure and accessibility at scale. |
+| Stanford *Biomechanics of Movement*, UVic interactive laboratories, Virtual Labs (India) | Course materials, interactive laboratories, structured virtual practicals | Relevant comparators, but no citable publication was found yet; cite only with a source. |
 
 ## 2. What the evidence says
 
@@ -38,13 +36,13 @@ Improved learning or retention; superiority to other labs or to usual teaching; 
 - **Scores.** The 0–10 ratings in the external audit are opinions and must not be cited.
 - **Citation recency.** The manuscript workflow's five-year recency rule conflicts with foundational sources (Bland and Altman, 1986; Shrout and Fleiss, 1979; Perry and Burnfield, 2010; Winter, 2009; Kram et al., 1997). These are cited because they define the methods or data; they should be exempt from replacement.
 
-## References (verified in PubMed unless marked)
+## References (verified in PubMed)
 
 - Bland JM, Altman DG. Statistical methods for assessing agreement between two methods of clinical measurement. *Lancet*. 1986;1(8476):307–310. PMID 2868172.
 - Cook DA. The research we still are not doing: an agenda for the study of computer-based learning. *Acad Med*. 2005;80(6):541–548. doi:10.1097/00001888-200506000-00005
 - Donelan JM, Kram R. The effect of reduced gravity on the kinematics of human walking. *J Exp Biol*. 1997;200(24):3193–3201. doi:10.1242/jeb.200.24.3193
 - Gentry SV, Gauthier A, L'Estrade Ehrstrom B, et al. Serious gaming and gamification education in health professions: systematic review. *J Med Internet Res*. 2019;21(3):e12994. doi:10.2196/12994
-- Goldberger AL, Amaral LAN, Glass L, et al. PhysioBank, PhysioToolkit, and PhysioNet. *Circulation*. 2000;101(23):e215–e220. (not re-verified here)
+- Goldberger AL, Amaral LAN, Glass L, et al. PhysioBank, PhysioToolkit, and PhysioNet: components of a new research resource for complex physiologic signals. *Circulation*. 2000;101(23):e215–e220. doi:10.1161/01.cir.101.23.e215
 - Hausdorff JM. Gait dynamics in Parkinson's disease. *Chaos*. 2009;19(2):026113. doi:10.1063/1.3147408
 - Koo TK, Li MY. A guideline of selecting and reporting intraclass correlation coefficients for reliability research. *J Chiropr Med*. 2016;15(2):155–163. doi:10.1016/j.jcm.2016.02.012
 - Kram R, Domingo A, Ferris DP. Effect of reduced gravity on the preferred walk-run transition speed. *J Exp Biol*. 1997;200(4):821–826. doi:10.1242/jeb.200.4.821
@@ -53,4 +51,4 @@ Improved learning or retention; superiority to other labs or to usual teaching; 
 - Seth A, Hicks JL, Uchida TK, et al. OpenSim: simulating musculoskeletal dynamics and neuromuscular control to study human and animal movement. *PLoS Comput Biol*. 2018;14(7):e1006223. doi:10.1371/journal.pcbi.1006223
 - Shrout PE, Fleiss JL. Intraclass correlations: uses in assessing rater reliability. *Psychol Bull*. 1979;86(2):420–428. doi:10.1037/0033-2909.86.2.420
 - van Gaalen AEJ, Brouwer J, Schönrock-Adema J, et al. Gamification of health professions education: a systematic review. *Adv Health Sci Educ Theory Pract*. 2021;26(2):683–711. doi:10.1007/s10459-020-10000-3
-- Yogev G, Giladi N, Peretz C, et al. Dual tasking, gait rhythmicity, and Parkinson's disease. *Eur J Neurosci*. 2005;22:1248–1256. (not re-verified here)
+- Yogev G, Giladi N, Peretz C, et al. Dual tasking, gait rhythmicity, and Parkinson's disease: which aspects of gait are attention demanding? *Eur J Neurosci*. 2005;22(5):1248–1256. doi:10.1111/j.1460-9568.2005.04298.x

@@ -152,7 +152,7 @@ ${joints.map((j) => `| ${j.name} | ${j.r.toFixed(3)} | ${j.rmse.toFixed(1)} | ${
 | Shape r | ${correlation(measuredForce, modelForce).toFixed(3)} | |
 | RMSE (BW) | ${rmse(measuredForce, modelForce).toFixed(3)} | |
 
-**Version note.** Version 1.4.0 simulated stance about 3.5 percentage points shorter than this trial and the insole data; version 2.0.0 raised baseline stance from 60% to Perry and Burnfield's 62%, prompted by these comparisons.
+**Version note.** Version 1.4.0 simulated stance about 3.5 percentage points shorter than this trial (and about 4 points shorter than the insole data); version 2.0.0 raised baseline stance from 60% to Perry and Burnfield's 62%, prompted by these comparisons.
 
 **Inertial sensors.**
 

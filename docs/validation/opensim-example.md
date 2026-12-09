@@ -34,7 +34,7 @@ cadence 97 vs 97 steps/min.
 | Shape r | 0.976 | |
 | RMSE (BW) | 0.068 | |
 
-**Version note.** Version 1.4.0 simulated stance about 3.5 percentage points shorter than this trial and the insole data; version 2.0.0 raised baseline stance from 60% to Perry and Burnfield's 62%, prompted by these comparisons.
+**Version note.** Version 1.4.0 simulated stance about 3.5 percentage points shorter than this trial (and about 4 points shorter than the insole data); version 2.0.0 raised baseline stance from 60% to Perry and Burnfield's 62%, prompted by these comparisons.
 
 **Inertial sensors.**
 

@@ -2,7 +2,7 @@
 
 KinetraxLearn is a browser and Android teaching lab with 31 interactive experiments. It covers gait fundamentals, joint kinematics, ground reaction forces, inertial measurement units (IMUs), foot pressure sensors, gait event detection, pathological gait patterns, and simulated changes in gravity. Learner progress is stored on the device.
 
-The lab uses simulated walking data, labelled *Simulated data* on every plot. All signals come from one gait model in which the summed foot forces average body weight, walking is limited by the Froude number, and the sensor signals follow from the joint motion. [MODEL.md](MODEL.md) documents every equation, parameter, source and known limitation. The model has not yet been validated against measured gait data, so it is suitable for teaching but not for research measurement, diagnosis or rehabilitation decisions. The lab keeps progress from the earlier prototype under its original storage key and records new assessments separately.
+The lab uses simulated walking data, labelled *Simulated data* on every plot. All signals come from one gait model in which the summed foot forces average body weight, walking is limited by the Froude number, and the sensor signals follow from the joint motion. [MODEL.md](MODEL.md) documents every equation, parameter, source and known limitation. The model has been only partly validated against measured gait data (see Validation below), so it is suitable for teaching but not for research measurement, diagnosis or rehabilitation decisions. The lab keeps progress from the earlier prototype under its original storage key and records new assessments separately.
 
 ## Run the web lab
 

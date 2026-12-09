@@ -20,7 +20,8 @@ import Home from '../src/pages/Home';
 import Dashboard from '../src/pages/Dashboard';
 import Studio from '../src/pages/Studio';
 
-// axe-core is injected into each jsdom window as a script. Colour contrast needs real layout, so it is checked in a browser instead.
+// axe-core is injected into each jsdom window as a script. Colour contrast needs real layout, so it is not checked here;
+// check it manually in a browser (plan item U6).
 const axeSource = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
 
 async function violations(element: ReactElement, path: string, route: string) {

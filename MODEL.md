@@ -1,8 +1,8 @@
 # KinetraxLearn Gait Model
 
-This document describes how KinetraxLearn simulates walking: every equation, parameter, default and source, and what is empirical versus illustrative. It applies to version 1.3.0 (`src/engine/syntheticGait.ts` and related files).
+This document describes how KinetraxLearn simulates walking: every equation, parameter, default and source, and what is empirical versus illustrative. It applies to version 2.3.0 (`src/engine/syntheticGait.ts` and related files).
 
-**Status.** The model is a teaching model. It is verified numerically by the regression tests in `tests/virtual-lab.test.ts`; it has **not yet been validated against measured gait data** (planned for version 2.0, see the roadmap). Plots and exports are labelled *Simulated data*.
+**Status.** The model is a teaching model. It is verified numerically by the regression tests in `tests/virtual-lab.test.ts`; it has been **partly validated** against measured gait data (insole recordings from 8 older adults and one adult motion-capture, force-plate and OpenSim virtual-IMU trial; §12). A multi-participant validation is still needed. Plots and exports are labelled *Simulated data*.
 
 ---
 
@@ -125,7 +125,7 @@ Typical outcomes (moderate, 170 cm): Parkinsonian cadence ≈ 125 steps/min and 
 
 0. Validation so far covers vertical-force shape, stance and cadence in 8 older adults (insoles), and joint angles, force-plate force and gyroscope signals in one adult (§12). Ankle angle (r ≈ 0.72) and foot gyroscope (r ≈ 0.79) agree less well than hip, knee, shank and thigh (r ≈ 0.87–0.98). Ankle moment and power are not validated.
 
-1. Not yet validated against measured data; landmark values are typical teaching values, not population means.
+1. Validation is limited to the small datasets in item 0; landmark values are typical teaching values, not population means.
 2. Running is not modelled; speeds above Fr = 0.5 are refused.
 3. Reduced-gravity walking assumes dynamic similarity, which matches duty factor but not stride length [Donelan and Kram 1997].
 4. Pelvis motion, arm swing and frontal- or transverse-plane kinematics are not modelled; off-axis IMU channels are illustrative.
