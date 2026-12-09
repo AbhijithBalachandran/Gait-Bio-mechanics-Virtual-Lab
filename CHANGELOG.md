@@ -2,6 +2,48 @@
 
 All notable changes to KinetraxLearn are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] — 2026-12-09
+
+Scientific correction release. Model details and sources are in [MODEL.md](MODEL.md).
+
+### Changed — simulation engine
+- One bilateral time base drives every channel; parameters are internally consistent (tested).
+- Left plus right vertical force now averages exactly body weight over each stride, and braking and propulsive impulses cancel. The force curve changes shape with speed (higher peaks, deeper valley) instead of being scaled uniformly, and loading ramps follow each foot's double support.
+- Walking is limited by the Froude number (Fr ≤ 0.5) instead of a fixed 3 m/s switch, so the limit is about 2.1 m/s on Earth and 0.85 m/s on the Moon. Running is no longer simulated. Walking never has a flight phase.
+- Stance shortens by about 0.3 percentage points per 0.1 m/s, following measured data; ageing now reduces step length by about 1.4% per year after 62.
+- Stride times vary from stride to stride (about 1.5% CV by default, higher for Parkinsonian and hemiparetic patterns).
+- Left/right step-time and step-length asymmetry; pathology severity (mild, moderate, severe) and selectable affected side; pattern-specific joint changes (flexed posture, stiff knee, foot drop, reduced push-off).
+- Foot, shank and thigh sensor signals are derived from the joint angles: specific force f = Rᵀ(a − g) and angular velocity from segment rotation, with the foot held flat on the ground in mid-stance. New sensor imperfections: misalignment, mounting yaw, bias, bias drift, saturation, resolution, configurable sample rate.
+- New exported channels: right-foot IMU and insole signals, right AP and ML forces, foot angle and centre-of-mass vertical acceleration.
+- The step-length sex factor that double-counted height was removed; the input is now called `sex` (older saved inputs using `gender` are still read).
+
+### Changed — teaching content
+- Corrected: hip angle at initial contact (about 30° flexion), timing of peak hip flexion (late swing), cause of the first vertical force peak (weight acceptance, not heel impact), reduced swing knee flexion (stiff-knee gait, not foot drop), stance change with speed, and what an accelerometer measures (specific force).
+- Removed unsupported numbers (hip energy share, Achilles energy per step, female step-length percentage) and replaced questions that tested the simulator's own settings with questions about physiology and measurement.
+- "Heel strike" is replaced by "initial contact" where the event is meant.
+
+### Changed — missions and gamification
+- Mission trials have at least 20 contacts. Artifacts scale with each sensor. The insole now has realistic faults (cable-flex spikes, insole slip, connector dropouts, drift), which closes the exploit where the default FSR setting passed every mission and the capstone.
+- Detectors gain hysteresis; results show precision, recall, F1, timing error, timing bias and filter delay; mission points combine F1 with timing accuracy. Earlier personal bests were stored as F1 and may be higher than new scores.
+- Mystery gait cases are generated from the engine with the diagnosis hidden; students calculate the symmetry index and stride-time CV themselves.
+- The gravity lab asks for Froude numbers and walk/run predictions instead of copying the displayed gravity.
+- The algorithm showdown scenarios now have different winning detectors.
+- Quiz options are shuffled for each attempt. Reading steps earn 20% of their XP; level thresholds were rescaled so every level is reachable.
+
+### Changed — interface and accessibility
+- The stick figure draws the true joint angles and foot pitch (previously scaled down by up to half).
+- Insole sensors are placed on the same foot whose signals are shown.
+- Every plot is labelled *Simulated data*; left and right traces can be drawn with different line styles.
+- Reduced-motion preference is honoured (animations pause and pulsing indicators stop).
+
+### Removed
+- Unused simulators with incorrect physics (`simulateFSR`, which scaled cadence the wrong way with gravity; `calibrateFSR`, which was linear in resistance) and unused helpers in `gaitPhysics.ts` and `imuSimulator.ts`.
+- Unused stored gait summary in saved progress.
+
+### Added
+- `MODEL.md` documenting every equation, parameter, source and limitation.
+- 28 regression tests, including body-weight force balance, no flight in walking, the Froude limit, gyroscope-to-foot-angle consistency, pathology side and severity, and the FSR capstone exploit.
+
 ## [1.2.0] — 2026-12-08
 
 ### Added
@@ -28,7 +70,7 @@ All notable changes to KinetraxLearn are recorded here. Versions follow [Semanti
 - Generated TypeScript output (`vite.config.js`, `vite.config.d.ts`, `tsconfig.tsbuildinfo`) from version control. Build info now goes to `node_modules/.tmp/`.
 
 ### Known issues
-Scheduled for the 1.3.0 scientific correction release:
+Fixed in 1.3.0:
 - Some teaching statements are incorrect (hip angle at initial contact, timing of peak hip flexion, cause of the first vertical force peak, use of "foot drop" for reduced knee flexion, stance change with speed, what an accelerometer measures).
 - Simulated vertical ground reaction force does not average to body weight over a stride; the walk–run switch is a fixed speed rather than a Froude-number threshold; simulated strides have no stride-to-stride variability.
 - With the heel and toe FSR selected, the default detector settings pass every mission, including the capstone.

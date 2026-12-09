@@ -2,7 +2,7 @@
 
 KinetraxLearn is a browser and Android teaching lab with 31 interactive experiments. It covers gait fundamentals, joint kinematics, ground reaction forces, inertial measurement units (IMUs), foot pressure sensors, gait event detection, pathological gait patterns, and simulated changes in gravity. Learner progress is stored on the device.
 
-The lab uses synthetic teaching examples. Its curves and scenarios illustrate selected features of walking. Research-grade measurement, diagnostic performance, and rehabilitation outcomes require their own evidence. The revised lab keeps progress from the earlier prototype under its original storage key and records new assessments separately.
+The lab uses simulated walking data, labelled *Simulated data* on every plot. All signals come from one gait model in which the summed foot forces average body weight, walking is limited by the Froude number, and the sensor signals follow from the joint motion. [MODEL.md](MODEL.md) documents every equation, parameter, source and known limitation. The model has not yet been validated against measured gait data, so it is suitable for teaching but not for research measurement, diagnosis or rehabilitation decisions. The lab keeps progress from the earlier prototype under its original storage key and records new assessments separately.
 
 ## Run the web lab
 
@@ -35,9 +35,9 @@ The installable debug APK is written to `android/app/build/outputs/apk/debug/app
 
 Open **Missions** from the lab home page. Use standard keyboard navigation, mouse controls or touch. The playback slider and step buttons provide the same navigation as clicking or tapping the waveform.
 
-- **Signal Detective.** Practice on a simulated case, lock a detector setup, and score it on a different recording. Inspect missed and extra events using their replay buttons. The highest F1 for each mission is stored on this device.
+- **Signal Detective.** Practice on a simulated case, lock a detector setup, and score it on a different recording. Inspect missed and extra events using their replay buttons. Results show precision, recall, F1, timing error and bias; mission points combine F1 with timing accuracy, and the best points for each mission are stored on this device.
 - **Compare Trials.** Vary speed, sensor noise or external support one at a time. The trials share a time window, axes and playback cursor. The support comparison applies a simple force scaling with fixed motion.
-- **Wearable Workbench.** Compare foot, shank and thigh IMUs and the combined heel and toe FSR signal. Change the detection rule, smoothing and minimum spacing. The same workbench is available in the course capstone.
+- **Wearable Workbench.** Compare foot, shank and thigh IMUs and the combined heel and toe FSR signal. Change the detection rule, threshold hysteresis, smoothing and minimum spacing. Each sensor has realistic weaknesses, including insole slip, dropouts and drift. The same workbench is available in the course capstone.
 - **Classroom Challenge.** Share a code or web link to reproduce the same synthetic case. Students can save an HTML report with plots, settings and scores. The Android APK uses the system file picker.
 - **Timing Practice.** Try a visual response cue with keyboard, mouse or touch. The estimated time includes device latency and is discarded when you leave the activity.
 - **Research Demo.** Inspect and export fictional trial records with answered, interrupted and timeout examples. This version sends no research data and has no student tracking. A real study needs institution-approved consent and storage plus an independently reviewed assessment bank.
@@ -56,8 +56,12 @@ The CSV includes the sample index, time in seconds, inertial and force channels,
 
 ## References for the teaching model
 
-- [Perry and Burnfield, *Gait Analysis*](https://api.pageplace.de/preview/DT0400.9781040143698_A49203435/preview-9781040143698_A49203435.pdf) describes the Rancho Los Amigos phase framework.
-- [Measured lower-limb kinematics and kinetics](https://www.nature.com/articles/s41597-021-01057-9) and the [Camargo biomechanics dataset](https://www.epic.gatech.edu/opensource-biomechanics-camargo-et-al/) provide reference examples for interpreting waveform shape. The bundled curves are illustrative templates.
-- [Jasiewicz et al.](https://www.sciencedirect.com/science/article/pii/S0966636206000129) illustrates reference-based gait-event evaluation. The lab uses fixed simulated timestamps and explicitly reports the matching tolerance.
-- [Interlink FSR integration guide](https://www.interlinkelectronics.com/downloads/integration-guides/fsr-400-series-integration-guide.pdf) covers force-sensitive resistor characteristics and calibration.
-- [Reduced-gravity gait transitions](https://journals.physiology.org/doi/full/10.1152/japplphysiol.00799.2010) and [measured treadmill unloading](https://pmc.ncbi.nlm.nih.gov/articles/PMC7007317/) address different experimental conditions.
+Sources for each model equation and parameter are listed in [MODEL.md](MODEL.md). Background reading:
+
+- Perry and Burnfield, *Gait Analysis: Normal and Pathological Function*, for the Rancho Los Amigos phase framework.
+- [Kram, Domingo and Ferris (1997)](https://doi.org/10.1242/jeb.200.4.821) and [Donelan and Kram (1997)](https://doi.org/10.1242/jeb.200.24.3193) on walking in reduced gravity and the Froude number.
+- [Hebenstreit et al. (2015)](https://doi.org/10.1016/j.humov.2015.07.009) on how gait phase durations change with speed.
+- [Measured lower-limb kinematics and kinetics](https://www.nature.com/articles/s41597-021-01057-9) and the [Camargo biomechanics dataset](https://www.epic.gatech.edu/opensource-biomechanics-camargo-et-al/) as reference examples of measured waveforms.
+- [Interlink FSR integration guide](https://www.interlinkelectronics.com/downloads/integration-guides/fsr-400-series-integration-guide.pdf) for force-sensitive resistor characteristics and calibration.
+
+See [CHANGELOG.md](CHANGELOG.md) for changes between versions.
