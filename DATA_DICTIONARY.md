@@ -66,7 +66,7 @@ Saved from **Studio → Research Mode** as `kinetraxlearn-study-<code>.csv` by a
 | `time` | ISO 8601 | When the event happened (device clock) |
 | `type` | string | `enrol`, `step-attempt`, `question`, `mission`, `activity`, `assessment` or `questionnaire` |
 | `context` | string | Experiment ID, mission code (e.g. `KL1-MIXED-0703`), `lab-<activity>`, `concept-test-pre` / `concept-test-post` or `sus` |
-| `item` | string | Step ID, question ID, `practice` / `transfer`, test item ID or `total` |
+| `item` | string | Step ID, question ID, `practice` / `transfer` / `hint` (hint opened; no score), test item ID or `total` |
 | `score` | number | 0–100 (steps, missions, activities, test total), 0 or 1 (test item) or SUS score |
 | `correct` | true / false | Passed the step's minimum score; question answered correctly on the first attempt; mission points ≥ 75; test item correct |
 | `attempt` | number | Attempt number for steps; tries used for questions |

@@ -1,7 +1,7 @@
 {
   "name": "kinetraxlearn",
   "private": true,
-  "version": "2.2.0",
+  "version": "2.3.0",
   "type": "module",
   "homepage": "https://AbhijithBalachandran.github.io/Gait-Bio-mechanics-Virtual-Lab",
   "scripts": {

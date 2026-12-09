@@ -7,6 +7,44 @@ const REFERENCE_RATE = 1000;
 const SUBJECT = { height_cm: 170, weight_kg: 70, sex: 'other' as const, age: 30, distance_m: 6, noise: 0, strideCv: 0, seed: 5 };
 const QUESTION_RATE = 50;
 
+// Battery and storage budget: arithmetic on assumptions the learner can change, not data for a particular device.
+function BatteryBudget() {
+  const [capacity, setCapacity] = useState(200);
+  const [baseCurrent, setBaseCurrent] = useState(2);
+  const [currentPer100Hz, setCurrentPer100Hz] = useState(1.5);
+  const [channels, setChannels] = useState(6);
+  const valid = capacity > 0 && baseCurrent >= 0 && currentPer100Hz >= 0 && channels > 0;
+  return (
+    <details>
+      <summary>Battery and storage budget: what does a higher sample rate cost?</summary>
+      <div className="lab-stack">
+        <p>
+          A wearable's current draw rises with sample rate, because the sensor, processor and radio do more work per second.
+          A simple model is <em>I = I₀ + k·fs</em>, so battery life = capacity / I. Data volume is fs × channels × 2 bytes
+          (16-bit samples). The defaults are example values only; replace them with your sensor's datasheet figures.
+        </p>
+        <div className="studio-control-grid">
+          <label>Battery capacity (mAh)<input type="number" min={1} value={capacity} onChange={(event) => setCapacity(Number(event.target.value))} /></label>
+          <label>Current at rest, I₀ (mA)<input type="number" min={0} step="any" value={baseCurrent} onChange={(event) => setBaseCurrent(Number(event.target.value))} /></label>
+          <label>Extra current per 100 Hz, k × 100 (mA)<input type="number" min={0} step="any" value={currentPer100Hz} onChange={(event) => setCurrentPer100Hz(Number(event.target.value))} /></label>
+          <label>Channels (e.g. 3 accelerometer + 3 gyroscope)<input type="number" min={1} max={32} value={channels} onChange={(event) => setChannels(Number(event.target.value))} /></label>
+        </div>
+        {valid && <div className="studio-table-scroll" tabIndex={0} aria-label="Battery life and data volume at each sample rate">
+          <table>
+            <thead><tr><th scope="col">Sample rate</th><th scope="col">Current (mA)</th><th scope="col">Battery life (h)</th><th scope="col">Data per hour (MB)</th></tr></thead>
+            <tbody>{RATES.map((r) => {
+              const current = baseCurrent + currentPer100Hz * r / 100;
+              return <tr key={r}><th scope="row">{r} Hz</th><td>{current.toFixed(2)}</td><td>{(capacity / current).toFixed(1)}</td>
+                <td>{(r * channels * 2 * 3600 / 1e6).toFixed(1)}</td></tr>;
+            })}</tbody>
+          </table>
+        </div>}
+        <p>Doubling the rate halves the timing resolution step but, with these assumptions, does not halve battery life, because I₀ does not change. Choose the lowest rate that meets the timing and peak requirements above.</p>
+      </div>
+    </details>
+  );
+}
+
 export default function SamplingLab({ onComplete }: { onComplete?: (score: number) => void }) {
   const reference = useMemo(() => generateGaitData({ ...SUBJECT, sampleRate: REFERENCE_RATE }), []);
   const [rate, setRate] = useState(100);
@@ -85,6 +123,7 @@ export default function SamplingLab({ onComplete }: { onComplete?: (score: numbe
         {' '}{firstRate90} Hz is the lowest listed rate that keeps at least 90% of this impact peak for every sample timing; try the timing slider at lower rates to see the peak shrink. Gait IMUs commonly sample at 100–200 Hz;
         impact studies use higher rates.
       </p>}
+      <BatteryBudget />
     </section>
   );
 }

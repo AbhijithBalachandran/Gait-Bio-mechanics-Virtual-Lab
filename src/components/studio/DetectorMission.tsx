@@ -124,7 +124,14 @@ export default function DetectorMission({ kind, seed, workbench = false, onCompl
       <div className="studio-task-heading">
         <div>
           <h2 ref={headingRef} tabIndex={-1}>{workbench ? 'Build Your Wearable' : MISSION_CASES[kind].name}</h2>
+          {!workbench && <p className="studio-case-file">{MISSION_CASES[kind].caseFile}</p>}
           <p>{MISSION_CASES[kind].detail} Tune on practice, then test the same settings at a different speed.</p>
+          {!workbench && <details onToggle={(event) => {
+            if (event.currentTarget.open) logEvent({ type: 'mission', context: code, item: 'hint' });
+          }}>
+            <summary>Hint</summary>
+            <p>{MISSION_CASES[kind].hint}</p>
+          </details>}
         </div>
         {personalBest !== undefined && <p className="studio-best">Personal best <strong>{personalBest} points</strong></p>}
       </div>

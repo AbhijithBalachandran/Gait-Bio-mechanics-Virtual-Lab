@@ -2,6 +2,16 @@
 
 All notable changes to KinetraxLearn are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.3.0] — 2026-12-09
+
+### Added
+- Mission case files and one hint per mission. Opening a hint is logged in Research Mode; it does not change points.
+- Battery and storage budget in Studio → Sampling Rate, with editable assumptions.
+- One data-source note at the top of every experiment.
+
+### Changed
+- The event-detection threshold slider shows its unit.
+
 ## [2.2.0] — 2026-12-09
 
 ### Added

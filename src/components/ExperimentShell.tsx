@@ -271,6 +271,10 @@ function ExperimentShell({ moduleId, expId, steps }: ExperimentShellProps): Reac
 
       {/* ── Content Area ── */}
       <section className="experiment-content">
+        <p className="sim-banner">
+          Signals in this experiment come from the KinetraxLearn teaching model: realistic in shape and timing, but simulated, not
+          recorded from people. Measured data are labelled <em>Measured</em>.
+        </p>
         <AnimatePresence mode="wait">
           <motion.div
             key={`${step.id}-${attempt}`}

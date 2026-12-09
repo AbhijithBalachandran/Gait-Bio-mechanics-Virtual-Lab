@@ -5,16 +5,22 @@ export const MISSION_CASES = {
   impacts: {
     name: 'Extra impacts',
     detail: 'Knocks and cable movement add short bumps between true contacts.',
+    caseFile: 'Case file 01 · A rehabilitation clinic reports that its wearable counts more steps than patients take.',
+    hint: 'The extra bumps are brief and fall between contacts. A minimum spacing close to half a stride (about 500 ms) ignores them; a higher peak height also helps.',
     practiceSpeed: 1.15, testSpeed: 1.5,
   },
   weak: {
     name: 'Weak contacts',
     detail: 'Soft landings lower some contact peaks, and the insole slips so some heel loads rise slowly.',
+    caseFile: 'Case file 02 · A study of older adults is missing steps: soft landings barely register.',
+    hint: 'Weak contacts stay under a high threshold. Lower it in small steps while watching precision, and add hysteresis so a slow, noisy rise counts once.',
     practiceSpeed: 1.25, testSpeed: .95,
   },
   mixed: {
     name: 'Mixed interference',
     detail: 'Weak contacts, stray peaks, baseline drift and brief insole dropouts occur together.',
+    caseFile: 'Case file 03 · Home-trial data arrive with knocks, soft landings, drift and dropouts all at once.',
+    hint: 'Fix one problem at a time on the practice recording: spacing for stray peaks, a lower threshold for weak contacts, hysteresis for noisy rises. The test walk is at a different speed, so leave some margin.',
     practiceSpeed: 1.35, testSpeed: 1.8,
   },
 } as const;

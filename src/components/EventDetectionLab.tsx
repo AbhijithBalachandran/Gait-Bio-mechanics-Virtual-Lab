@@ -40,7 +40,7 @@ export default function EventDetectionLab({ mode, onComplete }: {
     <div className="lab-stack">
       <h2>{mode === 'peaks' ? 'Tune a peak detector' : 'Tune an event threshold'}</h2>
       <p>Compare detected timestamps with the fixed reference events of this simulated recording. Matching is one-to-one within ±60 ms.</p>
-      <label>{mode === 'peaks' ? 'Minimum peak height' : 'Threshold'} {threshold.toFixed(2)}
+      <label>{mode === 'peaks' ? 'Minimum peak height' : 'Threshold'} {threshold.toFixed(2)} {pressureMode ? '(relative units)' : 'm/s²'}
         <input type="range" min={pressureMode ? .05 : 8} max={pressureMode ? 1.1 : 100} step={pressureMode ? .01 : .5}
           value={threshold} disabled={checked} onChange={(event) => setThreshold(Number(event.target.value))} />
       </label>
