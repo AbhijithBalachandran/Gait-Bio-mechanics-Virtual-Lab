@@ -100,7 +100,8 @@ export function detectorRecording(speed = 1.2, noise = .24, seed = 500, distance
   });
   return {
     data,
-    initialContacts: data.events.leftIC,
+    // The recording opens in stance, so the contact at sample zero has no preceding observations.
+    initialContacts: data.events.leftIC.filter((sample) => sample > 0),
     toeOffs: data.events.leftTO,
     pressure: data.signals.fsrHeel.map((heel, i) => heel + data.signals.fsrToe[i]),
   };
@@ -131,8 +132,8 @@ export function comparisonDetections(data: ReturnType<typeof detectorRecording>[
     return gyro[extremeIndex(gyro, Math.max(0, sample - radius), sample + 1, 'max')] >= 100;
   });
   return [
-    { id: 'threshold', label: 'Acceleration threshold', events: hysteresisCrossings(signal, 20, 12, minGap).rising },
-    { id: 'peak', label: 'Acceleration peaks', events: detectPeaks(signal, 20, minGap) },
+    { id: 'threshold', label: 'Acceleration threshold', events: hysteresisCrossings(signal, 50, 25, minGap).rising },
+    { id: 'peak', label: 'Acceleration peaks', events: detectPeaks(signal, 50, minGap) },
     { id: 'zero', label: 'Gyroscope zero crossings', events: zeroes },
   ];
 }

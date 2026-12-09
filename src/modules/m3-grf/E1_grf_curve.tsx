@@ -75,6 +75,7 @@ function GRFCurveResults({ onComplete }: { onComplete?: (score: number) => void 
     setAps(targets(AP_LABELS, apIndices));
   }, [simulate]);
 
+  const cycleLen = gaitData ? firstStrideSamples(gaitData) : 100;
   const currentPct = gaitData ? Math.round(gaitData.signals.phase[currentSample] * 100) : 0;
 
   const handlePlaceMarker = useCallback((): void => {

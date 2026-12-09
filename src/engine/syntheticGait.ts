@@ -555,7 +555,8 @@ export function generateGaitData(input: GaitInput): GaitData {
 
   /** Left stride index and fraction at continuous time t (s); extends periodically past both ends. */
   const strideAt = (t: number): { k: number; phase: number; period: number } => {
-    const sample = t * sampleRate;
+    // The small offset keeps t = i / sampleRate from landing just before a stride boundary through rounding.
+    const sample = t * sampleRate + 1e-7;
     if (sample < 0) {
       const n = strideSamples[0];
       const k = Math.floor(sample / n);
