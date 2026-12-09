@@ -46,7 +46,7 @@ Participants export their study file at the end of each session and upload it to
 
 ## 7. Sample size
 
-For the primary outcome, detecting a standardised difference of d = 0.5 with 80% power at two-sided α = 0.05 needs 64 participants per arm (128 in total); allowing for 15% attrition, recruit 150. If the available cohort is smaller, run the study as a pilot (15–30 participants) to estimate variance, attrition and feasibility, and report it as such.
+For the primary outcome, detecting a standardised difference of d = 0.5 with 80% power at two-sided α = 0.05 needs 64 participants per arm (128 in total); allowing for 15% attrition, recruit 76 per arm (152 in total). If the available cohort is smaller, run the study as a pilot (15–30 participants) to estimate variance, attrition and feasibility, and report it as such.
 
 ## 8. Analysis
 
