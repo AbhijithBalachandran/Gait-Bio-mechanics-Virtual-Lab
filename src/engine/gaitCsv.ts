@@ -26,6 +26,8 @@ const COLUMNS = [
   ['right_grf_ml_n', 'rightGrfML'],
   ['com_acc_z_m_s2', 'comAccZ'],
   ['foot_angle_deg', 'footAngle'],
+  ['ankle_moment_n_m_kg', 'ankleMoment'],
+  ['ankle_power_w_kg', 'anklePower'],
   ['left_contact', 'leftContact'],
   ['right_contact', 'rightContact'],
   ['cycle_fraction', 'phase'],

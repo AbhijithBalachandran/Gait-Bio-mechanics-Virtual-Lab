@@ -47,7 +47,7 @@ test('every step of every experiment renders without throwing', () => {
 test('home, dashboard and every studio activity render', () => {
   assert(renderAt('/', '/', <Home />).length > 200);
   assert(renderAt('/dashboard', '/dashboard', <Dashboard />).length > 200);
-  for (const activity of ['missions', 'tap', 'compare', 'workbench', 'mounting', 'fsr', 'sync', 'sampling', 'agreement', 'import', 'classroom', 'research']) {
+  for (const activity of ['missions', 'tap', 'compare', 'workbench', 'mounting', 'fsr', 'sync', 'sampling', 'agreement', 'real', 'import', 'classroom', 'research']) {
     assert(renderAt(`/studio?activity=${activity}`, '/studio', <Studio />).length > 200, activity);
   }
 });

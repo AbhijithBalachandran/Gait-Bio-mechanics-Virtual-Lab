@@ -242,7 +242,7 @@ function StanceSwingPractice(): React.JSX.Element {
 
   // New target each round
   React.useEffect(() => {
-    const targets = [59, 61.5, 58.5, 60.5, 62];
+    const targets = [60, 62.5, 61, 63.5, 61.5];
     setTargetStance(targets[(round - 1) % targets.length]);
     setSubmitted(false);
     setSpeed(1.2);
@@ -336,7 +336,7 @@ function StanceSwingPredictions({ onComplete }: { onComplete?: (score: number) =
       tolerance: 5,
       unit: 'seconds',
       formula: 'Cycle time = 60/(110/2) = 1.09s → Stance = 1.09 × 0.6 = 0.65s',
-      hint: 'First calculate cycle time from cadence, then multiply by stance fraction (~60%).',
+      hint: 'First calculate cycle time from cadence, then multiply by the stance fraction (about 60%).',
     },
   ];
 
@@ -364,7 +364,7 @@ function E2StanceSwing(): React.JSX.Element {
           title="Stance vs Swing Timing"
           body={`The stance phase is the weight-bearing period when the foot contacts the ground, providing body weight support and propulsive force. It consists of loading response, mid-stance, terminal stance, and pre-swing. The swing phase advances the limb forward through the air, consisting of initial, mid, and terminal swing.
 
-The stance-to-swing ratio is speed-dependent. Stance is about 60% of the cycle at 1.2 m/s and falls by about 0.3 percentage points for every 0.1 m/s faster (Hebenstreit et al., 2015), so the change across normal walking speeds is only a few percentage points. Double support shrinks as stance shortens. Most adults change to running near a Froude number of 0.5 (about 2 m/s for a 0.9 m leg), where double support would vanish; this lab models walking only.
+The stance-to-swing ratio is speed-dependent. Stance is about 60–62% of the cycle at 1.2 m/s and falls by about 0.3 percentage points for every 0.1 m/s faster (Hebenstreit et al., 2015), so the change across normal walking speeds is only a few percentage points. Double support shrinks as stance shortens. Most adults change to running near a Froude number of 0.5 (about 2 m/s for a 0.9 m leg), where double support would vanish; this lab models walking only.
 
 Comparing left and right contact times describes the pattern. Interpreting the cause requires other measurements and context.`}
         />
@@ -463,7 +463,7 @@ Comparing left and right contact times describes the pattern. Interpreting the c
       component: (
         <SummaryStep
           experimentTitle="Stance vs Swing Timing"
-          keyFormula="Stance ≈ 60% at 1.2 m/s, about 0.3 percentage points less per 0.1 m/s faster · walk–run transition near Fr = v²/(gL) ≈ 0.5"
+          keyFormula="Stance ≈ 60–62% at 1.2 m/s, about 0.3 percentage points less per 0.1 m/s faster · walk–run transition near Fr = v²/(gL) ≈ 0.5"
           keyConcept="Stance and double support shrink as walking speed rises. A shortened stance on one limb can indicate pain avoidance; prolonged stance and double support can indicate weakness or impaired balance."
           moduleId="m1"
           expId="stance-swing"

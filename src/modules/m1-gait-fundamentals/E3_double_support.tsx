@@ -100,11 +100,11 @@ function DoubleSupportPredictions({ onComplete }: { onComplete?: (score: number)
       type: 'fillin',
       id: 'ds-pred-2',
       question: 'What percentage of the gait cycle is spent in double support?',
-      correctAnswer: 20,
-      tolerance: 5,
+      correctAnswer: 22,
+      tolerance: 15,
       unit: '%',
       formula: 'DS% = 2 × (Stance% − 50%) ≈ 2 × 10% = 20%',
-      hint: 'Each double support period is about 10% of the cycle, and there are two.',
+      hint: 'Each double support period is about a tenth of the cycle, and there are two.',
     },
     {
       type: 'mc',
@@ -221,7 +221,7 @@ Double-support duration varies with walking speed and the individual. In this si
               question: 'DS percentage of cycle',
               actualValue: '20',
               unit: '%',
-              explanation: 'At 1.2 m/s, each DS period ≈ 10% of cycle. Two periods = 20% total. For symmetric walking, DS% = 2 × (Stance% − 50%) ≈ 2 × 10% = 20%.',
+              explanation: 'At comfortable speed each double-support period is about 10–12% of the cycle, about 20–24% in total. For symmetric walking, DS% = 2 × (Stance% − 50%), e.g. 2 × (62% − 50%) = 24%.',
             },
             {
               id: 'ds-ref-3',
@@ -242,7 +242,7 @@ Double-support duration varies with walking speed and the individual. In this si
       component: (
         <SummaryStep
           experimentTitle="Double Support Phase"
-          keyFormula="DS occurs 2× per cycle | symmetric walking: DS% = 2 × (Stance% − 50%) ≈ 20% | running has no double support"
+          keyFormula="DS occurs 2× per cycle | symmetric walking: DS% = 2 × (Stance% − 50%) ≈ 20–24% | running has no double support"
           keyConcept="A typical walking stride has two double-support intervals. Measure their total duration from the overlap of both feet’s contact traces."
           moduleId="m1"
           expId="double-support"

@@ -13,6 +13,7 @@ import SyncLab from '../components/studio/SyncLab';
 import SamplingLab from '../components/studio/SamplingLab';
 import AgreementLab from '../components/studio/AgreementLab';
 import CsvImport from '../components/studio/CsvImport';
+import RealRecordings from '../components/studio/RealRecordings';
 
 const ACTIVITIES = [
   { id: 'missions', label: 'Signal Detective' },
@@ -24,12 +25,13 @@ const ACTIVITIES = [
   { id: 'sync', label: 'Two Clocks' },
   { id: 'sampling', label: 'Sampling Rate' },
   { id: 'agreement', label: 'Agreement & Reliability' },
+  { id: 'real', label: 'Real Recordings' },
   { id: 'import', label: 'Your Data' },
   { id: 'classroom', label: 'Classroom Challenge' },
   { id: 'research', label: 'Research Demo' },
 ] as const;
 const CASES = Object.keys(MISSION_CASES) as MissionCase[];
-const LAB_BESTS: string[] = ['tap', 'mounting', 'fsr', 'sync', 'sampling', 'agreement'];
+const LAB_BESTS: string[] = ['tap', 'mounting', 'fsr', 'sync', 'sampling', 'agreement', 'real'];
 const beginnerCode = formatMissionCode('impacts', 71);
 const medal = (score: number) => score >= 95 ? 'Gold' : score >= 80 ? 'Silver' : score >= 60 ? 'Bronze' : 'In practice';
 
@@ -150,6 +152,7 @@ export default function Studio() {
       {activity === 'sync' && <SyncLab onComplete={(score) => saveMissionBest('lab-sync', score)} />}
       {activity === 'sampling' && <SamplingLab onComplete={(score) => saveMissionBest('lab-sampling', score)} />}
       {activity === 'agreement' && <AgreementLab onComplete={(score) => saveMissionBest('lab-agreement', score)} />}
+      {activity === 'real' && <RealRecordings onComplete={(score) => saveMissionBest('lab-real', score)} />}
       {activity === 'import' && <CsvImport />}
       {LAB_BESTS.includes(activity) && missionBest[`lab-${activity}`] !== undefined &&
         <p className="studio-best">Best score on this device: <strong>{missionBest[`lab-${activity}`]}</strong></p>}

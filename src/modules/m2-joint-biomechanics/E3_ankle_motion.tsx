@@ -36,6 +36,7 @@ function ankleMeasures(data: GaitData) {
     plantarflexion: Math.min(...ankle),
     swingMin: Math.min(...ankle.slice(toeOff + Math.round(0.3 * (count - toeOff)), count)),
     propulsion: Math.max(...data.signals.grfAP.slice(0, count)),
+    power: Math.max(...data.signals.anklePower.slice(0, count)),
   };
 }
 
@@ -62,6 +63,10 @@ function AnkleResults({ onComplete }: { onComplete?: (score: number) => void }):
     { id: 'ankleAngle', label: 'Ankle angle (°, dorsiflexion positive)', data: gaitData.signals.ankleAngle, color: '#ff7a45', visible: true },
     { id: 'reference', label: 'Typical ankle (°)', data: recordings.normal.signals.ankleAngle, color: '#8892b0', visible: condition !== 'normal', dashed: true },
   ], [gaitData, recordings, condition]);
+  const powerChannels: SignalChannel[] = useMemo(() => [
+    { id: 'power', label: 'Ankle power (W/kg, positive = generation)', data: gaitData.signals.anklePower, color: '#a855f7', visible: true },
+    { id: 'moment', label: 'Ankle moment (N·m/kg, plantarflexor positive)', data: gaitData.signals.ankleMoment, color: '#52e5a0', visible: true, dashed: true },
+  ], [gaitData]);
 
   const smallest = (key: 'dorsiflexion' | 'propulsion') =>
     CONDITIONS.reduce((best, { id }) => measures[id][key] < measures[best][key] ? id : best, CONDITIONS[0].id);
@@ -87,13 +92,20 @@ function AnkleResults({ onComplete }: { onComplete?: (score: number) => void }):
       </button>
       <GaitCanvas gaitData={gaitData} currentSample={currentSample} width={600} height={200} />
       <SignalPlot channels={channels} sampleRate={gaitData.sampleRate} windowSeconds={3} currentSample={currentSample} height={180} />
+      <SignalPlot channels={powerChannels} sampleRate={gaitData.sampleRate} windowSeconds={3} currentSample={currentSample} height={160}
+        plotLabel="Ankle moment and power from planar inverse dynamics" />
+      <p style={{ fontSize: '0.75rem', color: 'var(--text3)' }}>
+        Power = moment × angular velocity. The large positive burst near toe-off is push-off (often called A2); the negative
+        region in mid-stance is energy absorbed while the shank rotates forward over the foot. Moment comes from the ground
+        reaction force acting at the centre of pressure, with the foot's own mass neglected.
+      </p>
       {recorded.length > 0 && <div className="studio-table-scroll" tabIndex={0} aria-label="Recorded ankle measures">
         <table>
-          <thead><tr><th scope="col">Condition</th><th scope="col">Peak dorsiflexion in stance</th><th scope="col">Peak plantarflexion</th><th scope="col">Ankle in late swing (min)</th><th scope="col">Peak propulsive force</th></tr></thead>
+          <thead><tr><th scope="col">Condition</th><th scope="col">Peak dorsiflexion in stance</th><th scope="col">Peak plantarflexion</th><th scope="col">Ankle in late swing (min)</th><th scope="col">Peak propulsive force</th><th scope="col">Peak push-off power</th></tr></thead>
           <tbody>{recorded.map((id) => (
             <tr key={id}><th scope="row">{CONDITIONS.find((c) => c.id === id)?.label}</th>
               <td>{measures[id].dorsiflexion.toFixed(1)}°</td><td>{measures[id].plantarflexion.toFixed(1)}°</td>
-              <td>{measures[id].swingMin.toFixed(1)}°</td><td>{measures[id].propulsion.toFixed(0)} N</td></tr>
+              <td>{measures[id].swingMin.toFixed(1)}°</td><td>{measures[id].propulsion.toFixed(0)} N</td><td>{measures[id].power.toFixed(1)} W/kg</td></tr>
           ))}</tbody>
         </table>
       </div>}

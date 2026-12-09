@@ -116,6 +116,10 @@ export interface GaitSignals {
   kneeAngleRight: number[];
   ankleAngleRight: number[];
   footAngle: number[];
+  /** Left internal ankle moment, plantarflexor positive (N·m/kg), from the GRF acting at the centre of pressure. */
+  ankleMoment: number[];
+  /** Left ankle power (W/kg): moment × plantarflexion angular velocity; positive = generation. */
+  anklePower: number[];
   grfVertical: number[];
   grfAP: number[];
   grfML: number[];
@@ -460,7 +464,11 @@ function derive(input: GaitInput): Derived {
   if (froude > WALK_FROUDE_LIMIT + 1e-9) {
     throw new RangeError(`This speed is above the walk–run transition (Froude number ${froude.toFixed(2)} > ${WALK_FROUDE_LIMIT}) for this leg length and gravity. The lab models walking only.`);
   }
-  const cadenceEstimate = preferredCadence * Math.sqrt(earthSpeed / preferredEarthSpeed) * gravityScale;
+  // Step frequency does not change with age (Oberg 1993), so a requested speed is split between step length and
+  // cadence relative to a young adult of the same height; age only shortens the preferred step.
+  const youngReferenceSpeed = 0.413 * (height_cm / 100) * spec.sizeFactor * preferredCadence / 60;
+  const cadenceEstimate = preferredCadence * gravityScale *
+    (requestedSpeed === undefined ? 1 : Math.sqrt(earthSpeed / youngReferenceSpeed));
   const samplesPerStride = Math.round(120 * sampleRate / cadenceEstimate);
   if (samplesPerStride < 16 || samplesPerStride > MAX_SAMPLES) {
     throw new RangeError('This speed and gravity are outside the simulator\'s supported recording range.');
@@ -471,8 +479,9 @@ function derive(input: GaitInput): Derived {
   const stepLength = speed * 60 / cadence;
   const strideLength = 2 * stepLength;
 
-  // Stance shortens by ~0.3 percentage points per 0.1 m/s across 0.6–1.7 m/s (Hebenstreit et al. 2015).
-  const walkingStance = clamp(0.6 - 0.03 * (earthSpeed - 1.2), 0.55, 0.68);
+  // Stance is ~62% of the stride (Perry and Burnfield) and shortens by ~0.3 percentage points per 0.1 m/s
+  // across 0.6–1.7 m/s (Hebenstreit et al. 2015).
+  const walkingStance = clamp(0.62 - 0.03 * (earthSpeed - 1.2), 0.56, 0.70);
   const stanceOf = (side: Side) => clamp(walkingStance + (side === affected ? spec.stance.affected : spec.stance.other), 0.45, 0.78);
   let leftStance = stanceOf('left');
   let rightStance = stanceOf('right');
@@ -784,6 +793,7 @@ export function generateGaitData(input: GaitInput): GaitData {
     accX: [], accY: [], accZ: [], gyroX: [], gyroY: [], gyroZ: [], rightAccX: [], rightAccZ: [], rightGyroY: [],
     fsrHeel: [], fsrToe: [], rightFsrHeel: [], rightFsrToe: [],
     hipAngle: [], kneeAngle: [], ankleAngle: [], hipAngleRight: [], kneeAngleRight: [], ankleAngleRight: [], footAngle: [],
+    ankleMoment: [], anklePower: [],
     grfVertical: [], grfAP: [], grfML: [], rightGrfVertical: [], rightGrfAP: [], rightGrfML: [], comAccZ: [],
     leftContact: [], rightContact: [], phase: [], timeArray: [],
   };
@@ -866,6 +876,27 @@ export function generateGaitData(input: GaitInput): GaitData {
     signals.rightGrfAP.push(r.ap);
     signals.rightGrfML.push(r.ml);
     signals.comAccZ.push((l.vertical + r.vertical) / mass - gravity);
+
+    // Planar inverse dynamics at the left ankle (foot mass and inertia neglected): the GRF acts at the centre of
+    // pressure, which moves from the heel to the metatarsal heads with the heel/toe load shares.
+    if (leftLoad) {
+      const { j } = sidePhase(t, sides.left);
+      const heelX = sides.left.heelStart + j * params.strideLength;
+      const heelShare = clamp(sides.left.heel(leftLoad.u), 0, 1);
+      const toeShare = clamp(sides.left.toe(leftLoad.u), 0, 1);
+      // Weak plantarflexors cannot hold the body over the forefoot, so the centre of pressure progresses less far.
+      const forefoot = toeShare / Math.max(1e-6, heelShare + toeShare) * (input.ankleCondition === 'plantarflexor-weakness' ? 0.6 : 1);
+      const copX = heelX + forefoot * (toePoint[0] - heelPoint[0]);
+      const ankle = ankleAt(t, sides.left);
+      const moment = ((copX - ankle[0]) * l.vertical - (0 - ankle[1]) * l.ap) / mass;
+      const h = 0.002;
+      const plantarflexionRate = -(anglesAt(t + h, sides.left).ankle - anglesAt(t - h, sides.left).ankle) / (2 * h) * DEG;
+      signals.ankleMoment.push(moment);
+      signals.anklePower.push(moment * plantarflexionRate);
+    } else {
+      signals.ankleMoment.push(0);
+      signals.anklePower.push(0);
+    }
 
     // Insole response in relative units (load on the sensor area divided by body weight), with saturation.
     const insole = (load: number, contact: boolean) => contact

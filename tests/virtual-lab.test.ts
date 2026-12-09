@@ -19,6 +19,8 @@ import {
 } from '../src/engine/labMissions';
 import { demoStudyRows, exportDemoStudy } from '../src/engine/studyDemo';
 import { labReport } from '../src/engine/labReport';
+import { measureRecording } from '../src/engine/realGait';
+import { readFileSync } from 'node:fs';
 import { exportProgress, getDefaultState, parseSavedState } from '../src/context/progress';
 import {
   applyClockError, blandAltman, crossCorrelationLag, intraclassCorrelation, minimalDetectableChange, parseCsv, sampleRateFromTime,
@@ -535,4 +537,45 @@ test('T16: saved progress survives corruption, old formats and round trips throu
   assert.equal(restored.level, 6);
   assert.deepEqual(restored.earnedBadges, ['gait-watcher']);
   assert.equal(restored.openAllModules, true);
+});
+
+test('measured insole recordings give plausible gait measures and turn strides are excluded', () => {
+  const read = (id: string) => JSON.parse(readFileSync(new URL(`../public/data/gaitpdb/${id}.json`, `file://${process.cwd()}/tests/`), 'utf8'));
+  const index = JSON.parse(readFileSync(new URL('../public/data/gaitpdb/index.json', `file://${process.cwd()}/tests/`), 'utf8'));
+  assert.equal(index.recordings.length, 16);
+  assert.equal(index.license, 'Open Data Commons Attribution License v1.0');
+  for (const entry of index.recordings) {
+    const measures = measureRecording(read(entry.id));
+    assert(measures.strides >= 10, entry.id);
+    assert(measures.cadence > 70 && measures.cadence < 140, `${entry.id} cadence ${measures.cadence}`);
+    assert(measures.strideCv > 0 && measures.strideCv < 15, `${entry.id} CV ${measures.strideCv}`);
+    assert(measures.heelOffToToeOff > 0.05 && measures.heelOffToToeOff < 0.5, `${entry.id} heel-off`);
+  }
+});
+
+test('cadence at a given speed does not depend on age; preferred step shortens with age', () => {
+  const young = getGaitParameters({ ...subject, age: 25, speed_ms: 1.1 });
+  const old = getGaitParameters({ ...subject, age: 80, speed_ms: 1.1 });
+  assert(Math.abs(young.cadence - old.cadence) < 1);
+  assert(getGaitParameters({ ...subject, age: 80 }).stepLength < getGaitParameters({ ...subject, age: 25 }).stepLength);
+  assert(Math.abs(getGaitParameters({ ...subject, age: 80 }).cadence - getGaitParameters({ ...subject, age: 25 }).cadence) < 1);
+});
+
+test('ankle moment and power show a push-off burst that weak plantarflexors reduce', () => {
+  const run = (ankleCondition?: 'plantarflexor-weakness') => {
+    const data = generateGaitData({ ...subject, speed_ms: 1.2, strideCv: 0, ankleCondition });
+    const count = firstStrideSamples(data);
+    const moment = data.signals.ankleMoment.slice(0, count);
+    const power = data.signals.anklePower.slice(0, count);
+    return { moment, power, count, toeOff: data.events.leftTO[0] };
+  };
+  const typical = run();
+  const peakMoment = Math.max(...typical.moment);
+  assert(peakMoment > 1.2 && peakMoment < 2, `peak plantarflexor moment ${peakMoment}`);
+  const burst = typical.power.indexOf(Math.max(...typical.power));
+  assert(burst > 0.75 * typical.toeOff && burst < typical.toeOff, 'push-off burst in late stance, before toe-off');
+  assert(Math.min(...typical.power.slice(Math.round(0.15 * typical.count), Math.round(0.4 * typical.count))) < 0, 'absorption in mid-stance');
+  assert(typical.moment.slice(typical.toeOff + 2).every((value) => value === 0), 'no moment in swing');
+  const weak = run('plantarflexor-weakness');
+  assert(Math.max(...weak.power) < 0.5 * Math.max(...typical.power));
 });

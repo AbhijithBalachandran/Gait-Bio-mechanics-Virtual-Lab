@@ -113,10 +113,10 @@ function GaitCyclePredictions({ onComplete }: { onComplete?: (score: number) => 
       type: 'fillin',
       id: 'gc-pred-1',
       question: 'What percentage of the gait cycle is the stance phase?',
-      correctAnswer: 60,
+      correctAnswer: 61,
       tolerance: 5,
       unit: '%',
-      formula: 'Stance ≈ 60% of total gait cycle at normal walking speed',
+      formula: 'Stance ≈ 60–62% of the gait cycle at comfortable walking speed',
       hint: 'Stance is the phase where the foot is on the ground — it is the majority of the cycle.',
     },
     {
@@ -233,9 +233,9 @@ Phase timings vary with speed and the person. The model uses illustrative trajec
               id: 'gc-ref-1',
               predictionKey: 'gc-pred-1',
               question: 'Stance phase percentage',
-              actualValue: '60',
+              actualValue: '60–62',
               unit: '%',
-              explanation: 'The stance phase consistently occupies ~60% of the gait cycle at normal walking speed (1.2 m/s). This decreases toward 50% as speed increases toward running.',
+              explanation: 'Stance occupies about 60–62% of the gait cycle at comfortable speed (Perry and Burnfield give 62%). It shortens slightly as walking speed rises, and falls below 50% only in running.',
             },
             {
               id: 'gc-ref-2',
@@ -265,7 +265,7 @@ Phase timings vary with speed and the person. The model uses illustrative trajec
         <SummaryStep
           experimentTitle="The Gait Cycle"
           keyFormula="Gait cycle: initial contact to the next initial contact of the same foot"
-          keyConcept="Five stance labels and three swing labels describe one cycle. At comfortable walking speed, stance is often about 60%."
+          keyConcept="Five stance labels and three swing labels describe one cycle. At comfortable walking speed, stance is about 60–62% of the cycle."
           badgeId="gait-watcher"
           moduleId="m1"
           expId="gait-cycle"

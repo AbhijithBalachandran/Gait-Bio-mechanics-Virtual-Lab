@@ -1,0 +1,168 @@
+{
+ "dataset": "PhysioNet Gait in Parkinson's Disease v1.0.0",
+ "doi": "10.13026/C24H3N",
+ "license": "Open Data Commons Attribution License v1.0",
+ "excerpt": "20 s from t = 20 s of usual walking (_01 files)",
+ "recordings": [
+  {
+   "id": "GaCo01",
+   "group": "control",
+   "sex": "male",
+   "age": 66.0,
+   "height_m": 1.8,
+   "mass_kg": 83.0,
+   "speed_m_s": 1.075,
+   "hoehnYahr": null
+  },
+  {
+   "id": "GaCo02",
+   "group": "control",
+   "sex": "male",
+   "age": 74.0,
+   "height_m": 1.74,
+   "mass_kg": 70.0,
+   "speed_m_s": 1.04,
+   "hoehnYahr": null
+  },
+  {
+   "id": "GaCo03",
+   "group": "control",
+   "sex": "male",
+   "age": 69.0,
+   "height_m": 1.8,
+   "mass_kg": 101.0,
+   "speed_m_s": 1.051,
+   "hoehnYahr": null
+  },
+  {
+   "id": "GaCo04",
+   "group": "control",
+   "sex": "male",
+   "age": 86.0,
+   "height_m": 1.66,
+   "mass_kg": 65.0,
+   "speed_m_s": 1.175,
+   "hoehnYahr": null
+  },
+  {
+   "id": "GaCo05",
+   "group": "control",
+   "sex": "female",
+   "age": 75.0,
+   "height_m": 1.5,
+   "mass_kg": 88.0,
+   "speed_m_s": 0.92,
+   "hoehnYahr": null
+  },
+  {
+   "id": "GaCo06",
+   "group": "control",
+   "sex": "male",
+   "age": 82.0,
+   "height_m": 1.68,
+   "mass_kg": 82.0,
+   "speed_m_s": 1.121,
+   "hoehnYahr": null
+  },
+  {
+   "id": "GaCo07",
+   "group": "control",
+   "sex": "male",
+   "age": 79.0,
+   "height_m": 1.68,
+   "mass_kg": 95.0,
+   "speed_m_s": 1.282,
+   "hoehnYahr": null
+  },
+  {
+   "id": "GaCo08",
+   "group": "control",
+   "sex": "female",
+   "age": 78.0,
+   "height_m": 1.58,
+   "mass_kg": 65.0,
+   "speed_m_s": 0.975,
+   "hoehnYahr": null
+  },
+  {
+   "id": "GaPt05",
+   "group": "parkinsons",
+   "sex": "female",
+   "age": 82.0,
+   "height_m": 1.53,
+   "mass_kg": 51.0,
+   "speed_m_s": 0.908,
+   "hoehnYahr": 2.5
+  },
+  {
+   "id": "GaPt06",
+   "group": "parkinsons",
+   "sex": "male",
+   "age": 72.0,
+   "height_m": 1.7,
+   "mass_kg": 82.0,
+   "speed_m_s": 0.848,
+   "hoehnYahr": 2.0
+  },
+  {
+   "id": "GaPt07",
+   "group": "parkinsons",
+   "sex": "female",
+   "age": 53.0,
+   "height_m": 1.67,
+   "mass_kg": 54.0,
+   "speed_m_s": 0.677,
+   "hoehnYahr": 3.0
+  },
+  {
+   "id": "GaPt08",
+   "group": "parkinsons",
+   "sex": "female",
+   "age": 68.0,
+   "height_m": 1.63,
+   "mass_kg": 57.0,
+   "speed_m_s": 1.046,
+   "hoehnYahr": 2.0
+  },
+  {
+   "id": "GaPt09",
+   "group": "parkinsons",
+   "sex": "male",
+   "age": 69.0,
+   "height_m": 1.6,
+   "mass_kg": 68.0,
+   "speed_m_s": 0.894,
+   "hoehnYahr": 3.0
+  },
+  {
+   "id": "GaPt12",
+   "group": "parkinsons",
+   "sex": "female",
+   "age": 59.0,
+   "height_m": 1.63,
+   "mass_kg": 67.0,
+   "speed_m_s": 1.261,
+   "hoehnYahr": 2.0
+  },
+  {
+   "id": "GaPt13",
+   "group": "parkinsons",
+   "sex": "male",
+   "age": 70.0,
+   "height_m": 1.68,
+   "mass_kg": 53.0,
+   "speed_m_s": 0.726,
+   "hoehnYahr": 2.0
+  },
+  {
+   "id": "GaPt14",
+   "group": "parkinsons",
+   "sex": "male",
+   "age": 56.0,
+   "height_m": 1.95,
+   "mass_kg": 105.0,
+   "speed_m_s": 1.369,
+   "hoehnYahr": 2.0
+  }
+ ]
+}

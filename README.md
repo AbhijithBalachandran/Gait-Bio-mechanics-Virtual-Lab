@@ -45,6 +45,7 @@ Open **Missions** from the lab home page. Use standard keyboard navigation, mous
 - **Two Clocks.** A late clock on one foot's sensor creates false step-time asymmetry; calculate the apparent asymmetry and the clock offset, then realign the sensors.
 - **Sampling Rate.** Sample the same contact at 25–500 Hz against a 1000 Hz reference and see timing resolution and lost impact peaks.
 - **Agreement & Reliability.** Compare a detector with the reference across ten simulated participants (Bland–Altman bias and limits of agreement) and between two sessions (ICC, SEM and minimal detectable change).
+- **Real Recordings.** Measured insole recordings from 8 older adults and 8 people with Parkinson's disease (PhysioNet, ODC-By 1.0). Explore stride-time and swing-time variability, stance symmetry and heel-unloading timing, or classify recordings with hidden labels.
 - **Your Data.** Load a CSV recording from your own sensor; it is read on the device only. Choose the time and signal columns, detect events and compute stride times. Plots of imported files are labelled *Measured data* unless the file is marked as simulated.
 - **Research Demo.** Inspect and export fictional trial records with answered, interrupted and timeout examples. This version sends no research data and has no student tracking. A real study needs institution-approved consent and storage plus an independently reviewed assessment bank.
 
@@ -59,6 +60,15 @@ Open **Missions** from the lab home page. Use standard keyboard navigation, mous
 5. Submit the two plots, the comparison values with units, and a short explanation of what the simulation can teach about signal interpretation. Explain why a synthetic pattern alone cannot establish a patient diagnosis.
 
 The CSV includes the sample index, time in seconds, inertial and force channels, and joint angles. `left_contact` and `right_contact` are the simulator’s contact references, encoded as 0 or 1. `cycle_fraction` is the position in the left-foot stride on a 0–1 scale. FSR channels are relative responses. The simulator accepts recordings up to ten minutes.
+
+## Validation
+
+`npm run validate` compares the simulator with measured data and writes reports to `docs/validation/`:
+
+- [Insole recordings of older adults](docs/validation/gaitpdb.md): vertical-force shape, stance and cadence.
+- [OpenSim example walking trial](docs/validation/opensim-example.md): joint angles, force-plate force and, after running `conda run -n opensim python tools/opensim-pipeline/virtual_imu.py`, gyroscope signals from an OpenSim virtual IMU.
+
+The OpenSim example files carry no licence, so they are downloaded at run time and not redistributed. The PhysioNet excerpts in `public/data/gaitpdb/` are redistributed under the Open Data Commons Attribution License with the attribution in that folder; regenerate them with `python3 tools/datasets/gaitpdb.py`.
 
 ## References for the teaching model
 

@@ -23,15 +23,15 @@ This document describes how KinetraxLearn simulates walking: every equation, par
 | Leg length | `L = 0.53 × height` (greater-trochanter height) | Winter anthropometric ratio [Winter 2009] |
 | Typical step length | `0.413 × height × ageScale` | Common rule of thumb; same for both sexes because height explains most of the difference. **Source to be confirmed.** |
 | Age effect | `ageScale = 1 − 0.014·max(0, age − 62)`, minimum 0.6 | Speed falls ~12–16% per decade after ~62 years [Himann 1988], through step length rather than step frequency [Oberg 1993] |
-| Typical cadence | 117 (male), 121 (female), 119 (other) steps/min | Women walk with a higher step frequency on average [Oberg 1993]; exact values are approximate |
-| Requested speed | cadence ∝ √(v/v_pref), step = v·60/cadence | Heuristic: step length and cadence both rise with speed |
+| Typical cadence | 117 (male), 121 (female), 119 (other) steps/min | Women walk with a higher step frequency on average [Oberg 1993]; exact values are approximate. Cadence does not change with age [Oberg 1993]. |
+| Requested speed | cadence = typical cadence × √(v / v_ref), with v_ref the preferred speed of a young adult of the same height; step = v·60/cadence | Heuristic: step length and cadence both rise with speed; age does not change how a given speed is split (fixed in 2.0.0) |
 | Stride length | left step + right step | Definition |
 | Speed | `v = mean step × cadence / 60` | Definition (tested to 1e-9) |
 | Distance | whole strides: `totalDistance = strides × stride length ≥ requestedDistance` | Both values are reported |
 
 ## 3. Stance, double support and left/right timing
 
-- Walking stance fraction: `S = 0.60 − 0.03·(v_E − 1.2)`, limited to 0.55–0.68, where `v_E` is the Earth-equivalent speed (§4). Stance shortens by about 0.3 percentage points per 0.1 m/s across 0.6–1.7 m/s [Hebenstreit 2015].
+- Walking stance fraction: `S = 0.62 − 0.03·(v_E − 1.2)`, limited to 0.56–0.70, where `v_E` is the Earth-equivalent speed (§4). Baseline 62% of the stride [Perry and Burnfield 2010]; stance shortens by about 0.3 percentage points per 0.1 m/s across 0.6–1.7 m/s [Hebenstreit 2015]. (Raised from 60% in version 2.0.0 after both validations in §12 showed stance about 3.5 points too short.)
 - The affected and unaffected sides get the stance offsets in §6.
 - Right initial contact occurs at `φ_R` of the left stride (0.5 for symmetric walking; shifted for hemiparetic and antalgic patterns, §6).
 - **Walking always keeps one foot on the ground.** Both double-support intervals are kept at or above 3% of the stride:
@@ -107,6 +107,13 @@ Typical outcomes (moderate, 170 cm): Parkinsonian cadence ≈ 125 steps/min and 
 - **Measurement imperfections** (`sensor` input): misalignment about the mediolateral axis, mounting yaw (mixes X/Y and gyroX/gyroY), accelerometer and gyroscope bias, gyroscope bias random walk, range saturation (default ±16 g, ±2000 °/s), ADC resolution, white noise (acc 0.25/0.12/0.4 m/s², gyro 1.5/5/1.5 °/s × noise level).
 - Typical outputs at 1.2 m/s: foot mid-swing angular velocity 450–520 °/s; foot accelerometer contact peak about 70–80 m/s²; thigh accelerations within about ±6 m/s².
 
+## 9a. Ankle moment and power (planar inverse dynamics)
+
+- Left foot only, during stance. The vertical and AP ground reaction forces act at the centre of pressure, which moves along the sole from the heel contact point to the metatarsal heads in proportion to the forefoot share of the load; with weak plantarflexors it progresses only 60% as far.
+- Internal ankle moment (plantarflexor positive, N·m/kg) = [(x_COP − x_ankle)·F_vertical − (0 − y_ankle)·F_AP] / m. The foot's own mass and inertia are neglected.
+- Ankle power (W/kg) = moment × plantarflexion angular velocity (positive = energy generated).
+- Typical outputs at 1.2 m/s: peak plantarflexor moment ≈ 1.6 N·m/kg near 46% of the cycle; push-off power burst ≈ 4.5 W/kg near 52%, at the high end of commonly reported values; negative power (absorption) in mid-stance. **Not yet validated.**
+
 ## 10. Event detection and scoring
 
 - Threshold crossings, hysteresis crossings (separate on/off levels plus a minimum state duration), local peaks with minimum spacing, and gyroscope zero crossings after mid-swing peaks.
@@ -116,6 +123,8 @@ Typical outcomes (moderate, 170 cm): Parkinsonian cadence ≈ 125 steps/min and 
 
 ## 11. Known limitations
 
+0. Validation so far covers vertical-force shape, stance and cadence in 8 older adults (insoles), and joint angles, force-plate force and gyroscope signals in one adult (§12). Ankle angle (r ≈ 0.72) and foot gyroscope (r ≈ 0.79) agree less well than hip, knee, shank and thigh (r ≈ 0.87–0.98). Ankle moment and power are not validated.
+
 1. Not yet validated against measured data; landmark values are typical teaching values, not population means.
 2. Running is not modelled; speeds above Fr = 0.5 are refused.
 3. Reduced-gravity walking assumes dynamic similarity, which matches duty factor but not stride length [Donelan and Kram 1997].
@@ -124,6 +133,18 @@ Typical outcomes (moderate, 170 cm): Parkinsonian cadence ≈ 125 steps/min and 
 6. Impact transients, IMU noise and sensor-imperfection values are illustrative, not taken from a specific device.
 7. The foot's pre-swing angular velocity (about −500 to −700 °/s at 1.5–1.8 m/s) is probably higher than in measured data.
 8. The step-length rule (0.413 × height) needs a confirmed source.
+
+## 12. Validation (Study A, in progress)
+
+Reproducible with `npm run validate`; reports in `docs/validation/`.
+
+| Comparison | Data | Result (version 2.0.0) |
+|---|---|---|
+| Vertical-force shape, stance and cadence | PhysioNet *Gait in Parkinson's Disease*, 8 older controls, insoles | shape r ≈ 0.89; stance 62.4 vs 64.4%; cadence 105 vs 103 steps/min |
+| Joint angles and force-plate force | OpenSim gait2354 example trial, 1 adult | hip r ≈ 0.98, knee r ≈ 0.98, ankle r ≈ 0.72; force peaks within 0.03 BW, shape r ≈ 0.98 |
+| Sagittal gyroscope signals | OpenSim virtual IMU from the same trial's kinematics (`tools/opensim-pipeline/virtual_imu.py`) | foot r ≈ 0.79, shank r ≈ 0.87, thigh r ≈ 0.91 |
+
+Two model changes were prompted by these comparisons and are disclosed in the reports: cadence no longer depends on age at a given speed, and baseline stance was raised to 62%. A multi-participant dataset with motion capture and inertial sensors is still needed for an independent test.
 
 ## References
 

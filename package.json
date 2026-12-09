@@ -1,7 +1,7 @@
 {
   "name": "kinetraxlearn",
   "private": true,
-  "version": "1.4.0",
+  "version": "2.0.0",
   "type": "module",
   "homepage": "https://AbhijithBalachandran.github.io/Gait-Bio-mechanics-Virtual-Lab",
   "scripts": {
@@ -10,7 +10,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "lint": "eslint .",
-    "test": "node tests/run.mjs"
+    "test": "node tests/run.mjs",
+    "validate": "node tools/validation/run.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.6.0",

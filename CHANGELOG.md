@@ -2,6 +2,23 @@
 
 All notable changes to KinetraxLearn are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.0.0] — 2026-12-09
+
+Real-data and validation release.
+
+### Added
+- **Real Recordings** Studio activity with measured insole data from 8 older adults and 8 people with Parkinson's disease (PhysioNet *Gait in Parkinson's Disease*, ODC-By 1.0): explore recordings with stride-time and swing-time variability, stance symmetry and heel-unloading timing, or classify hidden-label cases. Turn strides are excluded automatically.
+- Reproducible data pipeline `tools/datasets/gaitpdb.py` (checksum-verified download and conversion) with attribution.
+- Validation (`npm run validate`, reports in `docs/validation/`): vertical-force shape, stance and cadence against the measured insole data; joint angles and force-plate force against the OpenSim gait2354 example trial; sagittal gyroscope signals against an OpenSim virtual IMU computed from that trial (`tools/opensim-pipeline/virtual_imu.py`).
+- Ankle moment and power from planar inverse dynamics, shown in the ankle experiment and exported in the CSV.
+
+### Changed
+- Baseline stance is 62% of the stride (Perry and Burnfield) instead of 60%; both validations showed stance about 3.5 points too short. Teaching values updated to 60–62% stance and 20–24% double support.
+- Cadence at a given speed no longer depends on age (Oberg et al. 1993); age shortens only the preferred step. Version 1.4.0 overestimated cadence by about 15 steps/min for older adults.
+
+### Breaking
+- Simulated recordings differ from 1.x for the same inputs (stance, cadence and new channels), so exported CSVs and saved mission references change.
+
 ## [1.4.0] — 2026-12-09
 
 Experimental credibility release.
