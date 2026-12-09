@@ -160,7 +160,7 @@ export default function RealRecordings({ onComplete }: { onComplete?: (score: nu
 
       {index && <p style={{ fontSize: '0.75rem', color: 'var(--text3)' }}>
         Data: {index.dataset}, DOI <a href={`https://doi.org/${index.doi}`}>{index.doi}</a>, {index.license}. Derived from Yogev et al. (2005) via PhysioNet
-        (Goldberger et al., 2000). {index.excerpt}.
+        (Goldberger et al., 2000; Pollard et al., 2026). {index.excerpt}.
       </p>}
     </section>
   );
