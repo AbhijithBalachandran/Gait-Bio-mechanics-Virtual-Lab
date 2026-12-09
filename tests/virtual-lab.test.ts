@@ -146,9 +146,9 @@ test('T7: stride-time variability is generated and can be switched off', () => {
   assert(Math.abs(cv({ ...subject, strideCv: 4 }) - 4) < 1.2);
 });
 
-test('stance shortens with speed at about 0.65 percentage points per 0.1 m/s', () => {
+test('stance shortens with speed at about 0.3 percentage points per 0.1 m/s', () => {
   const slope = (getGaitParameters({ ...subject, speed_ms: 1.0 }).stanceRatio - getGaitParameters({ ...subject, speed_ms: 1.4 }).stanceRatio) * 100 / 4;
-  assert(slope > 0.5 && slope < 0.8, `slope ${slope}`);
+  assert(slope > 0.2 && slope < 0.4, `slope ${slope}`);
 });
 
 test('all eight Rancho phases occur in one stride and double support happens twice', () => {

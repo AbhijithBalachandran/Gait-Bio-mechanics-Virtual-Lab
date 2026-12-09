@@ -440,7 +440,8 @@ function derive(input: GaitInput): Derived {
   const affected = input.affectedSide ?? 'right';
   const spec = patternSpec(pathology, severity);
   const leg = legLength(height_cm);
-  const ageScale = clamp(1 - Math.max(0, age - 60) * 0.006, 0.7, 1);
+  // Walking speed falls ~12–16% per decade after ~62 years, through step length rather than cadence (Himann 1988; Oberg 1993).
+  const ageScale = clamp(1 - Math.max(0, age - 62) * 0.014, 0.6, 1);
   const normalStep = 0.413 * (height_cm / 100) * ageScale;
   const normalCadence = sex === 'female' ? 121 : sex === 'male' ? 117 : 119;
   const preferredStep = normalStep * spec.sizeFactor;
@@ -466,7 +467,8 @@ function derive(input: GaitInput): Derived {
   const stepLength = speed * 60 / cadence;
   const strideLength = 2 * stepLength;
 
-  const walkingStance = clamp(0.6 - 0.065 * (earthSpeed - 1.2), 0.55, 0.68);
+  // Stance shortens by ~0.3 percentage points per 0.1 m/s across 0.6–1.7 m/s (Hebenstreit et al. 2015).
+  const walkingStance = clamp(0.6 - 0.03 * (earthSpeed - 1.2), 0.55, 0.68);
   const stanceOf = (side: Side) => clamp(walkingStance + (side === affected ? spec.stance.affected : spec.stance.other), 0.45, 0.78);
   let leftStance = stanceOf('left');
   let rightStance = stanceOf('right');
