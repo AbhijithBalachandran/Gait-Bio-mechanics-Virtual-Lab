@@ -6,7 +6,7 @@ export default function E3FinalBoss() {
   const steps: StepConfig[] = [
     { id: 'theory', name: 'The Challenge', xpReward: 50, component: <div className="prose">
       <h2>Wearable gait analysis capstone</h2>
-      <p>Choose a sensor, tune a detector on the practice recording, and lock the settings. Earn at least 75% F1 on the separate transfer recording.</p>
+      <p>Choose a sensor, tune a detector on the practice recording, and lock the settings. Earn at least 75 mission points (100 × F1 × timing factor) on the separate transfer recording.</p>
       <p>Compare matched, missed and extra events. Independent synchronized contact measurements would be needed to evaluate performance on real gait data.</p>
     </div> },
     { id: 'lab', name: 'System Architecture', xpReward: 400, minScore: 75,

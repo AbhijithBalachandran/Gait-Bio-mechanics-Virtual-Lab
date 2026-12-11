@@ -19,6 +19,7 @@ import {
 } from '../src/engine/labMissions';
 import { demoStudyRows, exportDemoStudy } from '../src/engine/studyDemo';
 import { labReport } from '../src/engine/labReport';
+import { analyseRecording, signalBounds } from '../src/engine/importedRecording';
 import { allocateArm, enrol, exportLogCsv, getEnrollment, getLog, logEvent, withdraw } from '../src/research/researchLog';
 import { CONCEPT_TEST, susScore } from '../src/research/instruments';
 import { measureRecording } from '../src/engine/realGait';
@@ -519,6 +520,31 @@ test('T15: CSV import handles delimiters, headers, missing cells and sample rate
   assert.throws(() => parseCsv('a\n1\n2\n'), RangeError);
 });
 
+test('import analysis handles the row limit, clock resets, and discontinuous signals', () => {
+  const { columns } = parseCsv('time,force\n' + '0,1\n'.repeat(200_000));
+  assert.deepEqual(signalBounds(columns[1]), { min: 1, max: 1, missing: 0 });
+  assert.deepEqual(analyseRecording(columns[1], undefined, 0, 100, 0.5, 'crossing', 100).events, []);
+  assert.equal(sampleRateFromTime([0, .01, .02, 0, .01]), null);
+  assert.equal(sampleRateFromTime([0, .01, .01, .02]), null);
+  const signal = [0, 1, 0, 1, NaN, 1, 0, 1, 0, 1];
+  const time = [0, .1, .2, .32, .4, .5, .6, .7, 10, 10.1];
+  const result = analyseRecording(signal, time, 1, 10, .6, 'crossing', 100);
+  assert.deepEqual(result.events, [1, 3, 7, 9]);
+  assert.equal(result.strides.seconds.length, 1);
+  assert(Math.abs(result.strides.seconds[0] - .22) < 1e-9);
+});
+
+test('portable restore validates identity and nested state before replacement', () => {
+  const state = getDefaultState();
+  const backup = JSON.parse(exportProgress(state));
+  for (const invalid of [{}, { ...backup, app: 'Other' }, { ...backup, schema: 2 },
+    { ...backup, completedSteps: { a: {} } }, { ...backup, simulationInputs: { a: { age: '10' } } }]) {
+    assert.equal(parseSavedState(JSON.stringify(invalid), true), null);
+  }
+  assert.deepEqual(parseSavedState(exportProgress(state), true), state);
+  assert.equal(parseSavedState('{"xp":100,"completedExperiments":["gait-cycle"]}', true)?.xp, 100);
+});
+
 test('T16: saved progress survives corruption, old formats and round trips through a file', () => {
   assert.equal(parseSavedState(null), null);
   assert.equal(parseSavedState('{not json'), null);
@@ -541,7 +567,7 @@ test('T16: saved progress survives corruption, old formats and round trips throu
   assert.equal(restored.openAllModules, true);
 });
 
-test('measured insole recordings give plausible gait measures and turn strides are excluded', () => {
+test('measured insole recordings give plausible gait measures and stride-duration outliers are excluded', () => {
   const read = (id: string) => JSON.parse(readFileSync(new URL(`../public/data/gaitpdb/${id}.json`, `file://${process.cwd()}/tests/`), 'utf8'));
   const index = JSON.parse(readFileSync(new URL('../public/data/gaitpdb/index.json', `file://${process.cwd()}/tests/`), 'utf8'));
   assert.equal(index.recordings.length, 16);
@@ -584,7 +610,7 @@ test('ankle moment and power show a push-off burst that weak plantarflexors redu
 
 /* ── Research mode (Phase 4) ── */
 
-test('research mode logs only after consented enrolment, exports CSV and deletes on withdrawal', () => {
+test('research mode logs only after consented enrolment, exports CSV and deletes on withdrawal', async () => {
   const store = new Map<string, string>();
   const previous = (globalThis as { localStorage?: Storage }).localStorage;
   (globalThis as { localStorage?: unknown }).localStorage = {
@@ -593,20 +619,35 @@ test('research mode logs only after consented enrolment, exports CSV and deletes
     removeItem: (key: string) => { store.delete(key); },
   };
   try {
-    logEvent({ type: 'question', context: 'gait-cycle', item: 'q1', score: 100 });
+    await logEvent({ type: 'question', context: 'gait-cycle', item: 'q1', score: 100 });
     assert.equal(getLog().length, 0, 'nothing is logged before enrolment');
-    assert.throws(() => enrol('p1', false), RangeError);
-    assert.throws(() => enrol('x', true), RangeError);
-    const enrollment = enrol('kl-007', true, 'replay');
+    await assert.rejects(() => enrol('p1', false), RangeError);
+    await assert.rejects(() => enrol('x', true), RangeError);
+    const enrollment = await enrol('kl-007', true, 'replay');
     assert.equal(enrollment.participant, 'KL-007');
     assert.equal(getEnrollment()?.arm, 'replay');
-    logEvent({ type: 'mission', context: 'KL1-MIXED-0703', item: 'transfer', score: 81, detail: JSON.stringify({ threshold: 1.5, note: 'a "quoted", value' }) });
+    await logEvent({ type: 'mission', context: 'KL1-MIXED-0703', item: 'transfer', score: 81, detail: JSON.stringify({ threshold: 1.5, note: 'a "quoted", value' }) });
     const csv = exportLogCsv(enrollment);
     const lines = csv.trim().split('\r\n');
     assert.equal(lines.length, 3, 'header, enrolment and mission rows');
     assert(lines[0].startsWith('schema_version,participant_code,arm'));
     assert(lines[2].includes('"{""threshold"":1.5,""note"":""a \\""quoted\\"", value""}"'));
-    withdraw();
+    await withdraw(enrollment);
+    const second = await enrol('KL-008', true, 'summary');
+    assert.throws(() => exportLogCsv(enrollment));
+    await assert.rejects(() => withdraw(enrollment));
+    assert.equal(getEnrollment()?.id, second.id);
+    const logKey = [...store.keys()].find(key => key.endsWith(second.id))!;
+    const event = getLog()[0];
+    store.set(logKey, JSON.stringify(Array(20_000).fill(event)));
+    assert.equal(await logEvent({ type: 'question', context: 'limit' }), false);
+    store.set(logKey, JSON.stringify([event]));
+    const originalWrite = localStorage.setItem;
+    localStorage.setItem = () => { throw new Error('Quota exceeded'); };
+    assert.equal(await logEvent({ type: 'assessment', context: 'post', item: 'total' }), false);
+    assert.equal(getLog().length, 1);
+    localStorage.setItem = originalWrite;
+    await withdraw(second);
     assert.equal(getEnrollment(), null);
     assert.equal(getLog().length, 0);
   } finally {

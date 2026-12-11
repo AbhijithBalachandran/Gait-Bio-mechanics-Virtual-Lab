@@ -110,6 +110,10 @@ export function detectorRecording(speed = 1.2, noise = .24, seed = 500, distance
 /** Stride times from successive same-foot contacts. Mean and CV are null when there are too few events. */
 export function summarizeStrideTime(events: readonly number[], sampleRate: number) {
   const seconds = events.slice(1).map((event, index) => (event - events[index]) / sampleRate);
+  return summarizeIntervals(seconds);
+}
+
+export function summarizeIntervals(seconds: number[]) {
   if (!seconds.length) return { seconds, mean: null, cv: null, status: 'Need at least two contacts of the same foot.' };
   const mean = seconds.reduce((sum, time) => sum + time, 0) / seconds.length;
   const sd = seconds.length > 1

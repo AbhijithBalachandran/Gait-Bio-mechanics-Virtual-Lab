@@ -50,6 +50,7 @@ For the primary outcome, detecting a standardised difference of d = 0.5 with 80%
 
 ## 8. Analysis
 
+- Use the first completed concept-test session for each enrollment and phase (pre, post, delayed). Link item rows by session ID. A start without a total is incomplete. Preserve repeats and incomplete sessions in the audit record. Earlier exports without session identifiers require separate review.
 - Primary: ANCOVA of transfer points by arm, with pre-test score as covariate; report the adjusted mean difference with its 95% confidence interval.
 - Secondary: ANCOVA of post-test scores (covariate pre-test); Mann–Whitney tests or ordinal models for SUS and cognitive load if not normally distributed.
 - Intention-to-treat by allocated arm; sensitivity analysis of complete cases.

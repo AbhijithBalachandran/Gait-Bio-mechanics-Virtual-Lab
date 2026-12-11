@@ -33,6 +33,7 @@ export interface SignalChannel {
 interface SignalPlotProps {
   channels: SignalChannel[];
   sampleRate: number;
+  timestamps?: readonly number[];
   windowSeconds?: number;
   currentSample?: number;
   showPhaseMarkers?: boolean;
@@ -57,6 +58,7 @@ interface SignalPlotProps {
 function SignalPlot({
   channels,
   sampleRate,
+  timestamps,
   windowSeconds = 3,
   currentSample = 0,
   showPhaseMarkers = false,
@@ -88,11 +90,22 @@ function SignalPlot({
       labels.push((i / sampleRate).toFixed(2));
     }
 
+    // Insert a missing point across clock gaps so the line never bridges an unobserved interval.
+    function plotData(channel: SignalChannel) {
+      if (!timestamps) return channel.data.slice(startIdx, endIdx);
+      const points = [];
+      for (let i = startIdx; i < endIdx; i++) {
+        if (i > startIdx && timestamps[i] - timestamps[i - 1] > 1.5 / sampleRate)
+          points.push({ x: (timestamps[i] + timestamps[i - 1]) / 2, y: NaN });
+        points.push({ x: timestamps[i], y: channel.data[i] });
+      }
+      return points;
+    }
     const datasets = channels
       .filter((ch) => ch.visible)
       .map((ch) => ({
         label: ch.label,
-        data: ch.data.slice(startIdx, endIdx),
+        data: plotData(ch),
         borderColor: ch.color,
         borderWidth: 1.5,
         borderDash: ch.dashed ? [6, 4] : [],
@@ -107,7 +120,7 @@ function SignalPlot({
       }));
 
     return { labels, datasets };
-  }, [channels, startIdx, endIdx, sampleRate, cursorSample]);
+  }, [channels, startIdx, endIdx, sampleRate, timestamps, cursorSample]);
 
   const chartOptions: ChartOptions<'line'> = useMemo(
     () => ({
@@ -139,13 +152,14 @@ function SignalPlot({
               return '';
             },
             label: (item) => {
-              return `${item.dataset.label}: ${Number(item.raw).toFixed(3)}`;
+              return `${item.dataset.label}: ${item.parsed.y?.toFixed(3)}`;
             },
           },
         },
       },
       scales: {
         x: {
+          type: timestamps ? 'linear' : 'category',
           ticks: {
             color: '#4a5568',
             font: { size: 9, family: "'JetBrains Mono', monospace" },
@@ -168,7 +182,7 @@ function SignalPlot({
         },
       },
     }),
-    [xAxisTitle, yMin, yMax, onSeek, startIdx, endIdx]
+    [xAxisTitle, yMin, yMax, onSeek, startIdx, endIdx, timestamps]
   );
 
   // Export PNG

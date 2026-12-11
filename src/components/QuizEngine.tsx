@@ -60,7 +60,7 @@ interface QuizEngineProps {
 
 interface MCProps {
   question: MCQuestion;
-  onAnswer: (score: number, answer: string, attempts: number) => void;
+  onAnswer: (score: number, answer: string, attempts: number, correct: boolean, hintUsed?: boolean) => void;
 }
 
 function MultipleChoice({ question, onAnswer }: MCProps): React.JSX.Element {
@@ -79,9 +79,7 @@ function MultipleChoice({ question, onAnswer }: MCProps): React.JSX.Element {
       if (isCorrect || newAttempts >= 2) {
         setAnswered(true);
         const score = isCorrect ? (newAttempts === 1 ? 100 : 50) : 0;
-        // Force show correct on fail
-        if (!isCorrect) setSelected(question.correctIndex);
-        setTimeout(() => onAnswer(score, question.options[idx], newAttempts), 1200);
+        setTimeout(() => onAnswer(score, question.options[idx], newAttempts, isCorrect), 1200);
       }
     },
     [answered, question.correctIndex, question.options, attempts, onAnswer]
@@ -190,7 +188,7 @@ function MultipleChoice({ question, onAnswer }: MCProps): React.JSX.Element {
 
 interface DDProps {
   question: DragDropQuestion;
-  onAnswer: (score: number, answer: string, attempts: number) => void;
+  onAnswer: (score: number, answer: string, attempts: number, correct: boolean, hintUsed?: boolean) => void;
 }
 
 function DragDrop({ question, onAnswer }: DDProps): React.JSX.Element {
@@ -221,7 +219,7 @@ function DragDrop({ question, onAnswer }: DDProps): React.JSX.Element {
   React.useEffect(() => {
     if (allPlaced) {
       const score = Math.round((Object.keys(placements).length / question.zones.length) * 100);
-      const timer = setTimeout(() => onAnswer(score, Object.values(placements).join(', '), 1), 800);
+      const timer = setTimeout(() => onAnswer(score, Object.values(placements).join(', '), 1, true), 800);
       return () => clearTimeout(timer);
     }
   }, [allPlaced, placements, question.zones.length, onAnswer]);
@@ -309,7 +307,7 @@ function DragDrop({ question, onAnswer }: DDProps): React.JSX.Element {
 
 interface FIProps {
   question: FillInQuestion;
-  onAnswer: (score: number, answer: string, attempts: number) => void;
+  onAnswer: (score: number, answer: string, attempts: number, correct: boolean, hintUsed?: boolean) => void;
 }
 
 function FillIn({ question, onAnswer }: FIProps): React.JSX.Element {
@@ -329,7 +327,7 @@ function FillIn({ question, onAnswer }: FIProps): React.JSX.Element {
     let score = isCorrect ? 100 : 0;
     if (usedHint) score = Math.round(score * 0.8);
 
-    setTimeout(() => onAnswer(score, value, 1), 1200);
+    setTimeout(() => onAnswer(score, value, 1, isCorrect, usedHint), 1200);
   }, [value, question.correctAnswer, question.tolerance, usedHint, onAnswer]);
 
   const isCorrect = useMemo((): boolean | null => {
@@ -449,12 +447,12 @@ function QuizEngine({ questions: sourceQuestions, onComplete, mode = 'quiz' }: Q
   const [isComplete, setIsComplete] = useState<boolean>(false);
 
   const handleAnswer = useCallback(
-    (score: number, answer: string, attempts: number): void => {
+    (score: number, answer: string, attempts: number, correct: boolean, hintUsed = false): void => {
       const q = questions[currentIdx];
-      if (mode === 'prediction' && expId) savePrediction(expId, q.id, answer, score > 0);
+      if (mode === 'prediction' && expId) savePrediction(expId, q.id, answer, correct);
       logEvent({
-        type: 'question', context: expId ?? 'quiz', item: q.id, score, correct: score === 100, attempt: attempts,
-        detail: JSON.stringify({ mode, answer }),
+        type: 'question', context: expId ?? 'quiz', item: q.id, score, correct, attempt: attempts,
+        detail: JSON.stringify({ mode, answer, hintUsed }),
       });
       const result: QuizResult = {
         questionId: q.id,

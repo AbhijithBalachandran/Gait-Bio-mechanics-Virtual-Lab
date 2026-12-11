@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import SignalPlot from '../SignalPlot';
 import { parseCsv, sampleRateFromTime, type ParsedCsv } from '../../engine/analysis';
-import { detectPeaks, hysteresisCrossings, summarizeStrideTime } from '../../engine/eventDetection';
+import { analyseRecording, signalBounds } from '../../engine/importedRecording';
 
 const MAX_BYTES = 20 * 1024 * 1024;
 
@@ -28,8 +28,8 @@ export default function CsvImport() {
       const time = csv.headers.findIndex((header) => /^(time|t|time_s|timestamp)(\b|_)/i.test(header));
       setFile({ name: selected.name, csv });
       setTimeColumn(time);
-      const firstSignal = csv.headers.findIndex((_, i) => i !== time && i !== 0);
-      setSignalColumn(firstSignal >= 0 ? firstSignal : 1);
+      const firstSignal = csv.headers.findIndex((header, i) => i !== time && header !== 'sample_index');
+      setSignalColumn(firstSignal >= 0 ? firstSignal : (time === 0 ? 1 : 0));
       // KinetraxLearn's own exports contain the simulator's cycle_fraction column.
       setSimulated(csv.headers.includes('cycle_fraction'));
       setThreshold('');
@@ -44,17 +44,15 @@ export default function CsvImport() {
     const typed = Number(rateInput);
     return Number.isFinite(typed) && typed > 0 ? typed : null;
   }, [file, timeColumn, rateInput]);
-  const signal = useMemo(() => file ? file.csv.columns[signalColumn].map((value) => Number.isFinite(value) ? value : 0) : [], [file, signalColumn]);
+  const signal = useMemo(() => file?.csv.columns[signalColumn] ?? [], [file, signalColumn]);
+  const time = file?.csv.columns[timeColumn];
+  const bounds = useMemo(() => signalBounds(signal), [signal]);
   const level = threshold.trim() === '' ? null : Number(threshold);
-  const suggested = signal.length ? Math.min(...signal) + .6 * (Math.max(...signal) - Math.min(...signal)) : 0;
-  const events = useMemo(() => {
-    if (!sampleRate || level === null || !Number.isFinite(level)) return [];
-    const gap = Math.max(1, Math.round(spacingMs * sampleRate / 1000));
-    const found = method === 'peak' ? detectPeaks(signal, level, gap)
-      : hysteresisCrossings(signal, level, level - .2 * (Math.max(...signal) - Math.min(...signal)), gap).rising;
-    return found.filter((sample) => sample > 0);
-  }, [signal, sampleRate, level, method, spacingMs]);
-  const strides = sampleRate ? summarizeStrideTime(events, sampleRate) : null;
+  const range = bounds.max - bounds.min;
+  const suggested = Number.isFinite(range) ? bounds.min + .6 * range : 0;
+  const { events, strides } = useMemo(() =>
+    analyseRecording(signal, time, range, sampleRate, level, method, spacingMs),
+    [signal, time, range, sampleRate, level, method, spacingMs]);
   const eventSet = useMemo(() => new Set(events), [events]);
 
   return (
@@ -63,7 +61,7 @@ export default function CsvImport() {
       <p>
         Load a CSV file with a header row, for example from a wearable sensor or a KinetraxLearn export. The file is read on this
         device only; nothing is uploaded. Choose a time column (or type the sample rate) and a signal, then detect events and
-        compute stride times. Treat every result as unvalidated until it is checked against a reference measurement.
+        compute stride times. Missing readings and timestamp gaps longer than 1.5 nominal sample intervals separate continuous segments. Treat every result as unvalidated until it is checked against a reference measurement.
       </p>
       <label>CSV file
         <input type="file" accept=".csv,.txt,text/csv" onChange={(event) => load(event.target.files?.[0])} />
@@ -91,9 +89,9 @@ export default function CsvImport() {
           </label>
         </div>
         {sampleRate ? <>
-          <p>Sample rate {sampleRate.toFixed(sampleRate < 10 ? 2 : 0)} Hz · duration {(signal.length / sampleRate).toFixed(1)} s</p>
+          <p>Sample rate {sampleRate.toFixed(sampleRate < 10 ? 2 : 0)} Hz · duration {(time ? time[time.length - 1] - time[0] : (signal.length - 1) / sampleRate).toFixed(1)} s · {bounds.missing} missing signal samples</p>
           <SignalPlot sampleRate={sampleRate} windowSeconds={Math.min(10, signal.length / sampleRate)} height={220}
-            source={simulated ? 'simulated' : 'measured'} plotLabel={`${file.csv.headers[signalColumn]} from ${file.name}`} channels={[
+            source={simulated ? 'simulated' : 'measured'} timestamps={time} plotLabel={`Signal: ${file.csv.headers[signalColumn]} from ${file.name}`} channels={[
               { id: 'signal', label: file.csv.headers[signalColumn], data: signal, color: '#4f8cff', visible: true },
               { id: 'events', label: 'Detected events', data: signal.map((value, i) => eventSet.has(i) ? value : Number.NaN), color: '#ffa940', visible: true, markersOnly: true },
             ]} />

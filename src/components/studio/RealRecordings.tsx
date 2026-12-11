@@ -24,7 +24,7 @@ function MeasuresTable({ recording }: { recording: MeasuredRecording }) {
   return (
     <div className="studio-table-scroll" tabIndex={0} aria-label="Measures from this recording">
       <table><tbody>
-        <tr><th scope="row">Strides analysed</th><td>{m.strides} ({m.excluded} turn or stop strides excluded)</td></tr>
+        <tr><th scope="row">Strides analysed</th><td>{m.strides} ({m.excluded} stride-duration outliers excluded)</td></tr>
         <tr><th scope="row">Mean stride time</th><td>{m.strideTime.toFixed(3)} s · cadence {m.cadence.toFixed(0)} steps/min</td></tr>
         <tr><th scope="row">Stride-time CV</th><td>{m.strideCv.toFixed(1)}%</td></tr>
         <tr><th scope="row">Swing-time CV</th><td>{m.swingTimeCv.toFixed(1)}%</td></tr>

@@ -2,25 +2,32 @@
 // (gait2354 pipeline, subject01_walk1: marker-based inverse kinematics and force-plate data).
 // The trial is downloaded at run time into node_modules/.tmp and is not redistributed; only summary statistics
 // are written to docs/validation/opensim-example.md.
+import { createHash } from 'node:crypto';
+import manifest from './opensim-inputs.json';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { generateGaitData, getGaitParameters } from '../../src/engine/syntheticGait';
 
 const root = new URL('../../', import.meta.url);
 const cache = new URL('node_modules/.tmp/opensim-example/', root);
-const SOURCE = 'https://raw.githubusercontent.com/opensim-org/opensim-models/master/Pipelines/Gait2354_Simbody/';
+const SOURCE = `https://raw.githubusercontent.com/opensim-org/opensim-models/${manifest.revision}/`;
 const MASS = 72.6; // subject01_Setup_Scale.xml
 const HEIGHT_CM = 175; // not given in the example files; assumed
 const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
 
-async function file(name: string): Promise<string> {
+async function file(name: keyof typeof manifest.files): Promise<string> {
   const path = new URL(name, cache);
-  if (!existsSync(path)) {
+  const input = manifest.files[name];
+  let bytes: Buffer;
+  if (existsSync(path)) bytes = readFileSync(path);
+  else {
     mkdirSync(cache, { recursive: true });
-    const response = await fetch(SOURCE + name);
+    const response = await fetch(SOURCE + input.path);
     if (!response.ok) throw new Error(`Download failed: ${name}`);
-    writeFileSync(path, await response.text());
+    bytes = Buffer.from(await response.arrayBuffer());
   }
-  return readFileSync(path, 'utf8');
+  if (createHash('sha256').update(bytes).digest('hex') !== input.sha256) throw new Error(`Checksum mismatch: ${name}`);
+  if (!existsSync(path)) writeFileSync(path, bytes);
+  return bytes.toString('utf8');
 }
 
 function parseMot(text: string) {

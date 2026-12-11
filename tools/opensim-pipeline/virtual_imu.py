@@ -14,6 +14,7 @@ tools/validation/opensimExample.ts.
 Requires: conda create -n opensim -c opensim-org opensim  (OpenSim 4.5 or later, NumPy).
 Usage:    conda run -n opensim python tools/opensim-pipeline/virtual_imu.py
 """
+import hashlib
 import json
 import math
 import pathlib
@@ -24,11 +25,8 @@ import opensim as osim
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CACHE = ROOT / 'node_modules' / '.tmp' / 'opensim-example'
-SOURCE = 'https://raw.githubusercontent.com/opensim-org/opensim-models/master/'
-FILES = {
-    'subject01_simbody.osim': 'Models/Gait2354_Simbody/subject01_simbody.osim',
-    'subject01_walk1_ik.mot': 'Pipelines/Gait2354_Simbody/subject01_walk1_ik.mot',
-}
+MANIFEST = json.loads((ROOT / 'tools/validation/opensim-inputs.json').read_text())
+SOURCE = f"https://raw.githubusercontent.com/opensim-org/opensim-models/{MANIFEST['revision']}/"
 # Sensor locations in each body frame (m): x anterior, y superior, z lateral (right side).
 SENSORS = {
     'foot': ('calcn_r', (0.10, 0.04, 0.0)),
@@ -39,10 +37,17 @@ SENSORS = {
 
 def fetch(name: str) -> pathlib.Path:
     path = CACHE / name
-    if not path.exists():
+    spec = MANIFEST["files"][name]
+    if path.exists():
+        data = path.read_bytes()
+    else:
         CACHE.mkdir(parents=True, exist_ok=True)
-        with urllib.request.urlopen(SOURCE + FILES[name], timeout=120) as response:
-            path.write_bytes(response.read())
+        with urllib.request.urlopen(SOURCE + spec['path'], timeout=120) as response:
+            data = response.read()
+    if hashlib.sha256(data).hexdigest() != spec["sha256"]:
+        raise ValueError(f"Checksum mismatch: {name}")
+    if not path.exists():
+        path.write_bytes(data)
     return path
 
 

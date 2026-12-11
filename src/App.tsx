@@ -27,6 +27,20 @@ const navLinks: { path: string; label: string; icon: string }[] = [
 ];
 
 function RootLayout(): React.JSX.Element {
+  const [studyError, setStudyError] = React.useState('');
+  const [enrollmentChanged, setEnrollmentChanged] = React.useState(false);
+  React.useEffect(() => {
+    const failure = (event: Event) => setStudyError((event as CustomEvent<string>).detail);
+    const changed = (event: StorageEvent) => {
+      if (!event.key || event.key === 'kinetraxlearn_research_enrollment_v1') setEnrollmentChanged(true);
+    };
+    window.addEventListener('research-recording-error', failure);
+    window.addEventListener('storage', changed);
+    return () => {
+      window.removeEventListener('research-recording-error', failure);
+      window.removeEventListener('storage', changed);
+    };
+  }, []);
   const location = useLocation();
   const { xp, level, levelTitle } = useGameState();
 
@@ -149,7 +163,9 @@ function RootLayout(): React.JSX.Element {
             exit={{ opacity: 0, y: -12 }}
             transition={{ duration: 0.25 }}
           >
-            <Outlet />
+            {studyError && <p role="alert">Study record could not be saved. {studyError}</p>}
+            {enrollmentChanged ? <section role="alert"><p>Browser study enrollment changed. Reload this tab before continuing.</p>
+              <button onClick={() => window.location.reload()}>Reload lab</button></section> : <Outlet />}
           </motion.div>
         </AnimatePresence>
       </main>

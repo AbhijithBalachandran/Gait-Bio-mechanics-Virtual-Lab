@@ -142,7 +142,7 @@ export function GameStateProvider({ children }: GameStateProviderProps): React.J
   }, []);
 
   const importProgress = useCallback((json: string): boolean => {
-    const imported = parseSavedState(json);
+    const imported = parseSavedState(json, true);
     if (!imported) return false;
     setState(imported);
     return true;

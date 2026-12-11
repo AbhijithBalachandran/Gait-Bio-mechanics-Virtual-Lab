@@ -1,0 +1,17 @@
+{
+  "revision": "d9b05d470b1a481c222372c85b75772faf8f7792",
+  "files": {
+    "subject01_walk1_grf.mot": {
+      "path": "Pipelines/Gait2354_Simbody/subject01_walk1_grf.mot",
+      "sha256": "c3b5b46c64e958832f402687c328ca0f6fe132ebd8ccdf613600c5422d4a2a81"
+    },
+    "subject01_walk1_ik.mot": {
+      "path": "Pipelines/Gait2354_Simbody/subject01_walk1_ik.mot",
+      "sha256": "8d57713b8ba6c1e2e85155b6cc1c256258a58a48462bbd9b77c24e51ae57e347"
+    },
+    "subject01_simbody.osim": {
+      "path": "Models/Gait2354_Simbody/subject01_simbody.osim",
+      "sha256": "1f72d6938aae0ad37dec66ff7ee96330cf9c03665e400cd00d4468385a52fe9e"
+    }
+  }
+}

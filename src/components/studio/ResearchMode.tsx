@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import ResearchDemo from './ResearchDemo';
 import { saveLabFile } from '../../engine/labFile';
 import {
-  CONSENT_VERSION, enrol, exportLogCsv, getEnrollment, getLog, logEvent, PARTICIPANT_PATTERN, withdraw, type Enrollment,
+  CONSENT_VERSION, enrol, exportLogCsv, getEnrollment, logEvent, logEvents, studyId, PARTICIPANT_PATTERN, withdraw, type Enrollment,
 } from '../../research/researchLog';
 import { CONCEPT_TEST, SUS_ITEMS, susScore } from '../../research/instruments';
 
@@ -15,7 +15,9 @@ function shuffle<T>(items: T[]): T[] {
   return copy;
 }
 
-function ConceptTest({ phase, onDone }: { phase: 'pre' | 'post'; onDone: (score: number) => void }) {
+type Phase = 'pre' | 'post' | 'delayed';
+
+function ConceptTest({ phase, sessionId, onDone }: { phase: Phase; sessionId: string; onDone: (score: number) => void }) {
   const items = useMemo(() => shuffle(CONCEPT_TEST).map((item) => {
     const order = shuffle(item.options.map((_, i) => i));
     return { ...item, options: order.map((i) => item.options[i]), correctIndex: order.indexOf(item.correctIndex) };
@@ -24,10 +26,11 @@ function ConceptTest({ phase, onDone }: { phase: 'pre' | 'post'; onDone: (score:
   const [choice, setChoice] = useState<number | null>(null);
   const [correct, setCorrect] = useState(0);
   const [started] = useState(() => Date.now());
+  const [saving, setSaving] = useState(false);
   const item = items[index];
   return (
     <section className="lab-stack" aria-labelledby="concept-test">
-      <h3 id="concept-test">{phase === 'pre' ? 'Pre-test' : 'Post-test'} · question {index + 1} of {items.length}</h3>
+      <h3 id="concept-test">{phase === 'pre' ? 'Pre-test' : phase === 'post' ? 'Post-test' : 'Delayed post-test'} · question {index + 1} of {items.length}</h3>
       <p>Answer without notes. You will not see whether each answer is right until the end.</p>
       <fieldset style={{ border: 'none', padding: 0 }}>
         <legend>{item.question}</legend>
@@ -37,19 +40,23 @@ function ConceptTest({ phase, onDone }: { phase: 'pre' | 'post'; onDone: (score:
           </label>
         ))}
       </fieldset>
-      <button type="button" className="btn-primary" disabled={choice === null} onClick={() => {
-        const isCorrect = choice === item.correctIndex;
-        logEvent({ type: 'assessment', context: `concept-test-${phase}`, item: item.id, correct: isCorrect, score: isCorrect ? 1 : 0 });
-        const total = correct + (isCorrect ? 1 : 0);
-        if (index + 1 < items.length) {
-          setCorrect(total);
-          setIndex(index + 1);
-          setChoice(null);
-        } else {
-          const score = Math.round(100 * total / items.length);
-          logEvent({ type: 'assessment', context: `concept-test-${phase}`, item: 'total', score, durationMs: Date.now() - started });
-          onDone(score);
-        }
+      <button type="button" className="btn-primary" disabled={saving || choice === null} onClick={async () => {
+        setSaving(true);
+        try {
+          const isCorrect = choice === item.correctIndex;
+          const response = { type: 'assessment' as const, context: `concept-test-${phase}`, sessionId, item: item.id, correct: isCorrect, score: isCorrect ? 1 : 0 };
+          const total = correct + (isCorrect ? 1 : 0);
+          if (index + 1 < items.length) {
+            if (!await logEvent(response)) return;
+            setCorrect(total);
+            setIndex(index + 1);
+            setChoice(null);
+          } else {
+            const score = Math.round(100 * total / items.length);
+            if (!await logEvents([response, { type: 'assessment', sessionId, context: `concept-test-${phase}`, item: 'total', score, durationMs: Date.now() - started }])) return;
+            onDone(score);
+          }
+        } finally { setSaving(false); }
       }}>{index + 1 < items.length ? 'Next' : 'Finish'}</button>
     </section>
   );
@@ -72,9 +79,9 @@ function SusQuestionnaire({ onDone }: { onDone: (score: number) => void }) {
           </div>
         </fieldset>
       ))}
-      <button type="button" className="btn-primary" disabled={responses.some((r) => r === 0)} onClick={() => {
+      <button type="button" className="btn-primary" disabled={responses.some((r) => r === 0)} onClick={async () => {
         const score = susScore(responses);
-        logEvent({ type: 'questionnaire', context: 'sus', score, detail: JSON.stringify(responses) });
+        if (!await logEvent({ type: 'questionnaire', context: 'sus', score, detail: JSON.stringify(responses) })) return;
         onDone(score);
       }}>Submit questionnaire</button>
     </section>
@@ -86,10 +93,15 @@ export default function ResearchMode() {
   const [code, setCode] = useState('');
   const [consented, setConsented] = useState(false);
   const [error, setError] = useState('');
-  const [task, setTask] = useState<'none' | 'pre' | 'post' | 'sus'>('none');
+  const [task, setTask] = useState<'none' | Phase | 'sus'>('none');
   const [message, setMessage] = useState('');
-  const [, refresh] = useState(0);
-  const events = enrollment ? getLog().length : 0;
+  const [sessionId, setSessionId] = useState('');
+  async function start(phase: Phase) {
+    const id = studyId();
+    if (!await logEvent({ type: 'assessment', context: `concept-test-${phase}`, sessionId: id, item: 'started' })) return;
+    setSessionId(id);
+    setTask(phase);
+  }
 
   return (
     <section className="studio-panel lab-stack">
@@ -109,47 +121,51 @@ export default function ResearchMode() {
           <input type="checkbox" checked={consented} onChange={(event) => setConsented(event.target.checked)} />{' '}
           I have read the participant information sheet (version {CONSENT_VERSION}) and agree to take part.
         </label>
-        <button type="button" className="btn-primary" disabled={!PARTICIPANT_PATTERN.test(code) || !consented} onClick={() => {
+        <button type="button" className="btn-primary" disabled={!PARTICIPANT_PATTERN.test(code) || !consented} onClick={async () => {
           try {
-            setEnrollment(enrol(code, consented));
+            setEnrollment(await enrol(code, consented));
             setError('');
+            setMessage('');
           } catch (reason) {
             setError(reason instanceof Error ? reason.message : 'Enrolment failed.');
           }
         }}>Join the study</button>
         {error && <p role="alert">{error}</p>}
       </div>}
+      {!enrollment && message && <p role="status">{message}</p>}
       {enrollment && <div className="lab-stack">
         <p role="status">
           Enrolled as <strong>{enrollment.participant}</strong> since {new Date(enrollment.enrolledAt).toLocaleDateString()} ·
-          mission feedback view: <strong>{enrollment.arm === 'replay' ? 'annotated replay' : 'score summary'}</strong> ·
-          {' '}{events} events recorded.
+          mission feedback view: <strong>{enrollment.arm === 'replay' ? 'annotated replay' : 'score summary'}</strong>.
         </p>
         {task === 'none' && <div className="lab-actions">
-          <button type="button" className="btn-secondary" onClick={() => setTask('pre')}>Take the pre-test</button>
-          <button type="button" className="btn-secondary" onClick={() => setTask('post')}>Take the post-test</button>
+          <button type="button" className="btn-secondary" onClick={() => start('pre')}>Take the pre-test</button>
+          <button type="button" className="btn-secondary" onClick={() => start('post')}>Take the post-test</button>
+          <button type="button" className="btn-secondary" onClick={() => start('delayed')}>Take the delayed post-test</button>
           <button type="button" className="btn-secondary" onClick={() => setTask('sus')}>Usability questionnaire</button>
           <button type="button" className="btn-primary" onClick={async () => {
-            const saved = await saveLabFile(`kinetraxlearn-study-${enrollment.participant}.csv`,
-              new Blob([exportLogCsv(enrollment)], { type: 'text/csv' }), 'text/csv');
-            setMessage(saved ? 'Study file saved. Hand it to the researcher.' : 'Save canceled.');
+            try {
+              const saved = await saveLabFile(`kinetraxlearn-study-${enrollment.participant}.csv`,
+                new Blob([exportLogCsv(enrollment)], { type: 'text/csv' }), 'text/csv');
+              setMessage(saved ? 'Study file saved. Hand it to the researcher.' : 'Save canceled.');
+            } catch (error) { setMessage(String(error)); }
           }}>Save study file</button>
-          <button type="button" className="btn-secondary" onClick={() => {
+          <button type="button" className="btn-secondary" onClick={async () => {
             if (!window.confirm('Withdraw from the study and delete everything recorded on this device?')) return;
-            withdraw();
+            try { await withdraw(enrollment); } catch (error) { setMessage(String(error)); return; }
+            setCode('');
+            setConsented(false);
             setEnrollment(null);
             setMessage('You have withdrawn. The study record on this device has been deleted.');
           }}>Withdraw</button>
         </div>}
-        {(task === 'pre' || task === 'post') && <ConceptTest phase={task} onDone={(score) => {
+        {(task === 'pre' || task === 'post' || task === 'delayed') && <ConceptTest sessionId={sessionId} phase={task} onDone={(score) => {
           setTask('none');
           setMessage(`Test complete: ${score}% correct.`);
-          refresh((n) => n + 1);
         }} />}
         {task === 'sus' && <SusQuestionnaire onDone={(score) => {
           setTask('none');
           setMessage(`Thank you. Usability score ${score.toFixed(1)} of 100.`);
-          refresh((n) => n + 1);
         }} />}
         {message && <p role="status">{message}</p>}
       </div>}

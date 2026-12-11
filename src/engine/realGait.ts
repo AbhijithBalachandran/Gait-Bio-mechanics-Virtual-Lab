@@ -78,7 +78,7 @@ export function footContacts(total: readonly number[], sampleRate: number) {
 
 export interface GaitMeasures {
   strides: number;
-  /** Strides excluded as turns or stops (more than 25% away from the median stride time). */
+  /** Stride-duration outliers (more than 25% away from the median stride time). */
   excluded: number;
   strideTime: number;
   strideCv: number;
@@ -96,7 +96,7 @@ export function measureRecording(recording: Pick<MeasuredRecording, 'sampleRate'
   const { sampleRate, channels } = recording;
   const left = footContacts(channels.leftTotal, sampleRate);
   const right = footContacts(channels.rightTotal, sampleRate);
-  // Straight-line walking only: turns and stops at the ends of the walkway give much longer strides.
+  // Screen left stride durations for outliers before calculating stride and swing summaries.
   const allStrides = left.slice(1).map((contact, i) => ({
     stride: (contact.ic - left[i].ic) / sampleRate,
     swing: (contact.ic - left[i].to) / sampleRate,

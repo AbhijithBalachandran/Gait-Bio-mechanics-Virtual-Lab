@@ -8,6 +8,7 @@
 export type FeedbackArm = 'summary' | 'replay';
 
 export interface Enrollment {
+  id: string;
   participant: string;
   arm: FeedbackArm;
   consentVersion: string;
@@ -22,6 +23,8 @@ export interface ResearchEvent {
   context: string;
   /** Step, question or item identifier. */
   item?: string;
+  enrollmentId?: string;
+  sessionId?: string;
   score?: number;
   correct?: boolean;
   attempt?: number;
@@ -30,7 +33,7 @@ export interface ResearchEvent {
   detail?: string;
 }
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 export const CONSENT_VERSION = '2026-12-v1';
 const ENROLLMENT_KEY = 'kinetraxlearn_research_enrollment_v1';
 const LOG_KEY = 'kinetraxlearn_research_log_v1';
@@ -60,52 +63,110 @@ export function getEnrollment(): Enrollment | null {
     const raw = storage()?.getItem(ENROLLMENT_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Enrollment;
-    return PARTICIPANT_PATTERN.test(parsed.participant) && (parsed.arm === 'summary' || parsed.arm === 'replay') ? parsed : null;
+    return PARTICIPANT_PATTERN.test(parsed.participant) && (parsed.arm === 'summary' || parsed.arm === 'replay') ? { ...parsed, id: parsed.id ?? `legacy:${parsed.participant}:${parsed.enrolledAt}` } : null;
   } catch {
     return null;
   }
 }
 
-export function enrol(participant: string, consented: boolean, arm: FeedbackArm = allocateArm()): Enrollment {
+// A tab keeps the identity it opened with until local enrollment or withdrawal.
+let tabEnrollment = getEnrollment();
+const logKey = (enrollment: Enrollment) => enrollment.id.startsWith('legacy:') ? LOG_KEY : LOG_KEY + '_' + enrollment.id;
+
+function requireActive(expected: Enrollment) {
+  const current = getEnrollment();
+  if (!current || current.id !== expected.id || tabEnrollment?.id !== current.id)
+    throw new Error('Study enrollment changed. Reload before continuing.');
+  return current;
+}
+
+// Serialize changes across same-origin tabs when the platform supports Web Locks.
+async function changeStudy<T>(operation: () => T): Promise<T> {
+  const locks = globalThis.navigator?.locks;
+  return locks ? locks.request('kinetraxlearn-research', async () => operation()) : operation();
+}
+
+export function studyId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function createEnrollment(participant: string, consented: boolean, arm: FeedbackArm = allocateArm()): Enrollment {
   const code = participant.trim().toUpperCase();
   if (!PARTICIPANT_PATTERN.test(code)) throw new RangeError('Use the study code you were given: 3–20 letters, digits or hyphens.');
   if (!consented) throw new RangeError('Consent is needed to take part.');
-  const enrollment: Enrollment = { participant: code, arm, consentVersion: CONSENT_VERSION, enrolledAt: new Date().toISOString() };
-  storage()?.setItem(ENROLLMENT_KEY, JSON.stringify(enrollment));
-  logEvent({ type: 'enrol', context: 'research', detail: JSON.stringify({ arm, consentVersion: CONSENT_VERSION }) });
+  const db = storage();
+  if (!db) throw new Error('Research enrollment requires writable browser storage.');
+  if (db.getItem(ENROLLMENT_KEY)) throw new Error('This browser already has an active enrollment.');
+  const enrollment = { id: studyId(), participant: code, arm, consentVersion: CONSENT_VERSION, enrolledAt: new Date().toISOString() };
+  const event: ResearchEvent = { time: enrollment.enrolledAt, enrollmentId: enrollment.id, type: 'enrol', context: 'research',
+    detail: JSON.stringify({ arm, consentVersion: CONSENT_VERSION }) };
+  db.setItem(logKey(enrollment), JSON.stringify([event]));
+  try {
+    db.setItem(ENROLLMENT_KEY, JSON.stringify(enrollment));
+  } catch (error) {
+    db.removeItem(logKey(enrollment));
+    throw error;
+  }
+  tabEnrollment = enrollment;
   return enrollment;
 }
 
+export function enrol(participant: string, consented: boolean, arm: FeedbackArm = allocateArm()) {
+  return changeStudy(() => createEnrollment(participant, consented, arm));
+}
+
 export function getLog(): ResearchEvent[] {
+  if (!tabEnrollment) return [];
+  const current = requireActive(tabEnrollment);
+  const db = storage();
+  const raw = db?.getItem(logKey(current));
+  if (!raw) throw new Error('The study log is unavailable.');
+  const events: ResearchEvent[] = JSON.parse(raw);
+  if (!Array.isArray(events) || !events.every(event => event && (event.enrollmentId === current.id ||
+    (current.id.startsWith('legacy:') && !event.enrollmentId)))) throw new Error('Study log identity mismatch.');
+  return events;
+}
+
+export async function logEvents(events: Omit<ResearchEvent, 'time'>[]): Promise<boolean> {
+  const expected = tabEnrollment;
+  if (!expected) return false;
   try {
-    const parsed = JSON.parse(storage()?.getItem(LOG_KEY) ?? '[]');
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
+    return await changeStudy(() => {
+      const current = requireActive(expected);
+      const log = getLog();
+      if (log.length + events.length > MAX_EVENTS) throw new Error('Study recording has reached its event limit.');
+      const db = storage();
+      if (!db) throw new Error('Research storage is unavailable.');
+      const time = new Date().toISOString();
+      const batch = events.map(event => ({ ...event, time, enrollmentId: current.id }));
+      db.setItem(logKey(current), JSON.stringify(log.concat(batch)));
+      return true;
+    });
+  } catch (error) {
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('research-recording-error',
+      { detail: error instanceof Error ? error.message : 'Study recording failed.' }));
+    return false;
   }
 }
 
-/** Append an event if the participant is enrolled; otherwise do nothing. */
-export function logEvent(event: Omit<ResearchEvent, 'time'>): void {
-  if (!getEnrollment()) return;
-  const log = getLog();
-  if (log.length >= MAX_EVENTS) return;
-  log.push({ time: new Date().toISOString(), ...event });
-  try {
-    storage()?.setItem(LOG_KEY, JSON.stringify(log));
-  } catch {
-    // Storage full: stop logging rather than break the lesson.
-  }
+export const logEvent = (event: Omit<ResearchEvent, 'time'>) => logEvents([event]);
+
+function deleteEnrollment(expected: Enrollment | null): void {
+  if (!expected) return;
+  const current = requireActive(expected);
+  const db = storage();
+  if (!db) throw new Error('Research storage is unavailable.');
+  db.removeItem(logKey(current));
+  db.removeItem(ENROLLMENT_KEY);
+  tabEnrollment = null;
 }
 
-/** Delete the enrollment and every logged event from this device. */
-export function withdraw(): void {
-  storage()?.removeItem(ENROLLMENT_KEY);
-  storage()?.removeItem(LOG_KEY);
+export function withdraw(expected: Enrollment | null = tabEnrollment) {
+  return changeStudy(() => deleteEnrollment(expected));
 }
 
 const COLUMNS = ['schema_version', 'participant_code', 'arm', 'consent_version', 'time', 'type', 'context', 'item',
-  'score', 'correct', 'attempt', 'duration_ms', 'detail'] as const;
+  'score', 'correct', 'attempt', 'duration_ms', 'detail', 'enrollment_id', 'session_id'] as const;
 
 const csvCell = (value: unknown) => {
   if (value === undefined || value === null) return '';
@@ -114,10 +175,11 @@ const csvCell = (value: unknown) => {
 };
 
 /** The log as CSV (see DATA_DICTIONARY.md). */
-export function exportLogCsv(enrollment: Enrollment, events: ResearchEvent[] = getLog()): string {
-  const rows = events.map((event) => [
-    SCHEMA_VERSION, enrollment.participant, enrollment.arm, enrollment.consentVersion, event.time, event.type, event.context,
-    event.item, event.score, event.correct, event.attempt, event.durationMs, event.detail,
+export function exportLogCsv(expected: Enrollment): string {
+  const enrollment = requireActive(expected);
+  const rows = getLog().map((event) => [
+    event.enrollmentId ? SCHEMA_VERSION : 1, enrollment.participant, enrollment.arm, enrollment.consentVersion, event.time, event.type, event.context,
+    event.item, event.score, event.correct, event.attempt, event.durationMs, event.detail, enrollment.id, event.sessionId,
   ].map(csvCell).join(','));
   return [COLUMNS.join(','), ...rows].join('\r\n') + '\r\n';
 }

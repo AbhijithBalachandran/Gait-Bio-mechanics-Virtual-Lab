@@ -202,7 +202,7 @@ export default function DetectorMission({ kind, seed, workbench = false, onCompl
             {' '}mean absolute timing error {timingSummary} · bias {result.biasMs === null ? '—' : `${result.biasMs.toFixed(0)} ms (positive = late)`} ·
             {' '}trailing-average delay {result.filterDelayMs.toFixed(0)} ms · one-to-one matching within ±{MISSION_TOLERANCE_MS} ms.
           </p>
-          <p>Points = F1 × timing factor; the factor falls from 1 to 0.6 as the mean timing error grows to {MISSION_TOLERANCE_MS} ms.</p>
+          <p>Points = 100 × F1 × timing factor; the factor falls from 1 to 0.6 as the mean timing error grows to {MISSION_TOLERANCE_MS} ms.</p>
           {showAnnotations && (errors.length > 0
             ? <div className="lab-actions" aria-label="Review detector errors">{errors.map(({ kind, sample }) => (
               <button type="button" className="btn-secondary" key={`${kind}-${sample}`}

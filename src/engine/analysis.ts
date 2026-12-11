@@ -140,8 +140,8 @@ export function parseCsv(text: string, maxRows = 200_000): ParsedCsv {
 
 /** Estimate the sample rate (Hz) from a time column in seconds, using the median sample interval. */
 export function sampleRateFromTime(time: readonly number[]): number | null {
-  const steps = time.slice(1).map((value, i) => value - time[i]).filter((step) => Number.isFinite(step) && step > 0);
-  if (steps.length < 2) return null;
+  const steps = time.slice(1).map((value, i) => value - time[i]);
+  if (!steps.every((step) => Number.isFinite(step) && step > 0) || steps.length < 2) return null;
   const sorted = [...steps].sort((x, y) => x - y);
   return 1 / sorted[Math.floor(sorted.length / 2)];
 }
